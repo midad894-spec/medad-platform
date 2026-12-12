@@ -178,6 +178,7 @@ export const appRouter = router({
     profile: protectedProcedure.query(({ ctx }) => db.getStudentProfile(ctx.user.id)),
     certificates: protectedProcedure.query(({ ctx }) => db.getStudentCertificates(ctx.user.id)),
     certificateStatus: protectedProcedure.input(z.object({ courseId: z.number().int().positive() })).query(({ ctx, input }) => db.getStudentCertificateStatus(ctx.user.id, input.courseId)),
+    certificateStatuses: protectedProcedure.query(({ ctx }) => db.getStudentCertificateStatuses(ctx.user.id)),
     updateProfile: protectedProcedure.input(z.object({ name: z.string().min(2).max(180).optional(), certificateName: z.string().max(180).nullable().optional(), age: z.number().int().min(1).max(120).nullable().optional(), gender: z.enum(["male", "female"]).nullable().optional(), nationality: z.string().max(120).nullable().optional(), country: z.string().max(120).nullable().optional(), notes: z.string().max(10000).nullable().optional() })).mutation(({ ctx, input }) => db.updateStudentProfile(ctx.user.id, input)),
     course: protectedProcedure.input(z.object({ courseId: z.number().int().positive() })).query(({ ctx, input }) => db.getStudentCourse(ctx.user.id, input.courseId)),
     enroll: protectedProcedure.input(z.object({ courseId: z.number().int().positive() })).mutation(async ({ ctx, input }) => { const availability = await db.getCourseEnrollmentState(input.courseId); if (!availability.allowed) throw new TRPCError({ code: "BAD_REQUEST", message: availability.reason }); return db.enrollStudent(ctx.user.id, input.courseId, true); }),
