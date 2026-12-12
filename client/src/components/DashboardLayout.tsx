@@ -1,6 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { startLogin } from "@/const";
-import { BarChart3, BookOpen, ClipboardList, FileText, GraduationCap, Home, Layers3, LayoutDashboard, Link2, LogOut, Mail, Menu, Settings, Users, UserRound, X, CheckSquare } from "lucide-react";
+import { BarChart3, BookOpen, ClipboardList, FileText, GraduationCap, Home, Layers3, LayoutDashboard, Link2, LogOut, Mail, Menu, Settings, Users, UserRound, X, CheckSquare, Award } from "lucide-react";
 import { ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -16,6 +16,7 @@ const links = [
   { icon: UserRound, label: "الطلاب والتسجيلات", href: "/admin/students" },
   { icon: ClipboardList, label: "الواجبات والخانات", href: "/admin/assignments" },
   { icon: CheckSquare, label: "الاختبارات والنتائج", href: "/admin/exams" },
+  { icon: Award, label: "الشهادات", href: "/admin/certificates" },
   { icon: BarChart3, label: "متابعة الدورات", href: "/admin/course-analytics" },
   { icon: Layers3, label: "مراحل الدورات", href: "/admin/stages" },
   { icon: Link2, label: "الروابط العامة", href: "/admin/links" },
