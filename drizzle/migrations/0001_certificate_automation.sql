@@ -38,3 +38,7 @@ CREATE TABLE IF NOT EXISTS `certificate_issuances` (
 ALTER TABLE `course_lessons`
   ADD COLUMN `isRequired` tinyint(1) NOT NULL DEFAULT 1,
   ADD COLUMN `progressWeight` int NOT NULL DEFAULT 1;
+
+-- Existing course exams remain required by default.
+ALTER TABLE `course_exams`
+  ADD COLUMN `isRequired` tinyint(1) NOT NULL DEFAULT 1;
