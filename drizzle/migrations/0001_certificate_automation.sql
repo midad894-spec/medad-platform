@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS `certificate_issuances` (
   `userId` int NOT NULL,
   `courseId` int NOT NULL,
   `templateId` int NOT NULL,
+  `approvedBy` int DEFAULT NULL,
   `legacyCertificateId` int DEFAULT NULL,
   `serialNumber` varchar(64) NOT NULL,
   `verificationToken` varchar(64) NOT NULL,
