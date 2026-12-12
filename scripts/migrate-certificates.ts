@@ -9,6 +9,11 @@ if (process.env.CONFIRM_CERTIFICATE_MIGRATION !== "apply") {
   );
 }
 
+const parsedDatabaseUrl = new URL(databaseUrl);
+if (!["mysql:", "mysql2:"].includes(parsedDatabaseUrl.protocol)) {
+  throw new Error("DATABASE_URL must use the mysql:// protocol.");
+}
+
 const connection = await mysql.createConnection(databaseUrl);
 
 async function tableExists(table: string) {
@@ -40,7 +45,22 @@ async function addColumnIfMissing(table: string, column: string, definition: str
 }
 
 try {
-  console.log("Connected to the explicitly confirmed database:", (await connection.query("SELECT DATABASE() AS name"))[0]);
+  const [databaseRows] = await connection.query("SELECT DATABASE() AS name");
+  const databaseName = (databaseRows as Array<{ name: string | null }>)[0]?.name;
+  if (!databaseName) throw new Error("DATABASE_URL did not select a database.");
+
+  // Preflight every existing application table before the first DDL statement.
+  // This prevents creating certificate tables in the wrong or incomplete schema.
+  const requiredTables = ["course_lessons", "course_exams"];
+  const missingTables = [];
+  for (const table of requiredTables) {
+    if (!(await tableExists(table))) missingTables.push(table);
+  }
+  if (missingTables.length) {
+    throw new Error(`Migration aborted before changes: required tables are missing: ${missingTables.join(", ")}.`);
+  }
+
+  console.log("Connected to the explicitly confirmed MySQL database:", databaseName);
   await connection.execute(`
     CREATE TABLE IF NOT EXISTS course_certificate_templates (
       id int NOT NULL AUTO_INCREMENT,
