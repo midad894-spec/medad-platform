@@ -439,6 +439,23 @@ export async function getPublicCertificateVerification(token: string) {
   if (!row) return null;
   return { ...row, pdfUrl: row.status === "issued" ? row.pdfUrl : null };
 }
+export async function issueEligibleCertificatesForCourse(courseId: number, baseUrl: string) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const enrolled = await db.select({ userId: enrollments.userId }).from(enrollments).where(eq(enrollments.courseId, courseId));
+  const results: Array<{ userId: number; serialNumber: string }> = [];
+  for (const row of enrolled) {
+    const status = await getStudentCertificateStatus(row.userId, courseId);
+    if (status.status !== "eligible") continue;
+    try {
+      const issued = await issueAutomaticCertificate({ userId: row.userId, courseId, approvedBy: null, baseUrl });
+      results.push({ userId: row.userId, serialNumber: issued.serialNumber });
+    } catch (error) {
+      console.error("[Certificates] Bulk automatic issuance skipped:", { userId: row.userId, courseId, error });
+    }
+  }
+  return { issued: results.length, results };
+}
+
 export async function listCourseCertificateTemplates(courseId: number) {
   const db = await getDb(); if (!db) return [];
   return db.select().from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, courseId)).orderBy(desc(courseCertificateTemplates.version));
@@ -757,7 +774,7 @@ export async function gradeExamAttempt(data: { attemptId: number; score: number;
   const passed = percentage >= row.exam.passingScore;
   await db.update(examAttempts).set({ score, percentage, passed, published: true, feedback: data.feedback?.trim() || null, gradedAt: new Date() }).where(eq(examAttempts.id, data.attemptId));
   if (row.exam.courseId) await applyStageResult(row.attempt.userId, row.exam.id, score, percentage, passed);
-  return { score, total: row.attempt.total, percentage, passed, published: true };
+  return { score, total: row.attempt.total, percentage, passed, published: true, userId: row.attempt.userId, courseId: row.exam.courseId };
 }
 export async function setEnrollmentOverride(userId: number, courseId: number, allow: boolean) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.update(enrollments).set(allow ? { status: "active", blockReason: null, blockedAt: null, overrideAt: new Date() } : { status: "blocked", blockReason: "تم إيقافه من الإدارة.", blockedAt: new Date() }).where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId))); }
 async function ensureStageProgress(userId: number, courseId: number) {
