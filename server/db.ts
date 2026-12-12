@@ -393,7 +393,7 @@ export async function issueAutomaticCertificate(data: { userId: number; courseId
   const serialNumber = `MD-${new Date().getFullYear()}-${randomBytes(5).toString("hex").toUpperCase()}`;
   const verificationToken = randomBytes(24).toString("hex");
   return db.transaction(async tx => {
-    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, serialNumber, verificationToken, pdfUrl: data.pdfUrl, status: "pending" }).$returningId();
+    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, approvedBy: data.approvedBy, serialNumber, verificationToken, pdfUrl: data.pdfUrl, status: "pending" }).$returningId();
     const issuanceId = Number(issuance[0]?.id);
     if (!issuanceId) throw new Error("تعذر إنشاء سجل الشهادة.");
     const legacy = await tx.insert(certificates).values({ userId: data.userId, courseId: data.courseId, title: status.status === "awaiting_manual" ? template.title : template.title, displayName, fileUrl: data.pdfUrl }).$returningId();
