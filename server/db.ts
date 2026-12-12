@@ -506,16 +506,17 @@ export async function getStudentCertificateStatus(userId: number, courseId: numb
   const totalWeight = lessons.reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
   const completedWeight = lessons.filter(item => completedIds.has(item.id)).reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
   const progressPercent = totalWeight ? Math.round(completedWeight / totalWeight * 100) : 100;
-  const exams = await db.select({ id: courseExams.id, passingScore: courseExams.passingScore }).from(courseExams).where(eq(courseExams.courseId, courseId));
-  const attempts = exams.length ? await db.select({ examId: examAttempts.examId, passed: examAttempts.passed, published: examAttempts.published }).from(examAttempts).where(and(eq(examAttempts.userId, userId), inArray(examAttempts.examId, exams.map(item => item.id)))) : [];
-  const passedExams = exams.filter(exam => attempts.some(attempt => attempt.examId === exam.id && attempt.passed && attempt.published)).length;
+  const exams = await db.select({ id: courseExams.id, passingScore: courseExams.passingScore, isRequired: courseExams.isRequired }).from(courseExams).where(eq(courseExams.courseId, courseId));
+  const requiredExams = exams.filter(exam => exam.isRequired);
+  const attempts = requiredExams.length ? await db.select({ examId: examAttempts.examId, passed: examAttempts.passed, published: examAttempts.published }).from(examAttempts).where(and(eq(examAttempts.userId, userId), inArray(examAttempts.examId, requiredExams.map(item => item.id)))) : [];
+  const passedExams = requiredExams.filter(exam => attempts.some(attempt => attempt.examId === exam.id && attempt.passed && attempt.published)).length;
   const reasons: string[] = [];
   if (enrollment.status === "blocked" || enrollment.status === "paused") reasons.push("حالة تسجيلك لا تسمح باستحقاق الشهادة حاليًّا.");
   if (policy.enabled === false) reasons.push("إصدار الشهادة غير مفعّل لهذه الدورة.");
   if (policy.requireLessons !== false && requiredCompletedLessons < requiredLessons.length) reasons.push(`أكمل الدروس الإلزامية: ${requiredCompletedLessons} من ${requiredLessons.length}.`);
-  if (policy.requireExams === true && passedExams < exams.length) reasons.push(`اجتز الاختبارات المطلوبة: ${passedExams} من ${exams.length}.`);
+  if (policy.requireExams === true && passedExams < requiredExams.length) reasons.push(`اجتز الاختبارات الإلزامية: ${passedExams} من ${requiredExams.length}.`);
   const existing = (await db.select({ id: certificates.id, title: certificates.title, fileUrl: certificates.fileUrl, issuedAt: certificates.issuedAt }).from(certificates).where(and(eq(certificates.userId, userId), eq(certificates.courseId, courseId))).orderBy(desc(certificates.issuedAt)).limit(1))[0] ?? null;
-  if (existing) return { courseId, courseTitle: course.title, status: "issued" as const, reasons: [], progress: progressPercent, completedLessons, totalLessons: lessons.length, requiredCompletedLessons, requiredTotalLessons: requiredLessons.length, passedExams, totalExams: exams.length, certificate: existing };
+  if (existing) return { courseId, courseTitle: course.title, status: "issued" as const, reasons: [], progress: progressPercent, completedLessons, totalLessons: lessons.length, requiredCompletedLessons, requiredTotalLessons: requiredLessons.length, passedExams, totalExams: requiredExams.length, certificate: existing };
   const eligible = reasons.length === 0;
   return { courseId, courseTitle: course.title, status: !eligible ? "in_progress" as const : policy.requireManualApproval ? "awaiting_manual" as const : "eligible" as const, reasons: policy.requireManualApproval && eligible ? ["اكتملت الشروط، وتنتظر الشهادة اعتماد الإدارة."] : reasons, progress: progressPercent, completedLessons, totalLessons: lessons.length, requiredCompletedLessons, requiredTotalLessons: requiredLessons.length, passedExams, totalExams: exams.length, certificate: null };
 }
