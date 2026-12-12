@@ -350,6 +350,7 @@ export const courseExams = mysqlTable("course_exams", {
   passingScore: int("passingScore").default(60).notNull(),
   gradingMode: mysqlEnum("gradingMode", ["auto", "manual"]).default("auto").notNull(),
   maxAttempts: int("maxAttempts").default(1).notNull(),
+  isRequired: boolean("isRequired").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
