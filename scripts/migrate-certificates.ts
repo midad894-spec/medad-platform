@@ -1,6 +1,8 @@
 import "dotenv/config";
 import mysql from "mysql2/promise";
 
+async function main() {
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required.");
 if (process.env.CONFIRM_CERTIFICATE_MIGRATION !== "apply") {
@@ -114,3 +116,10 @@ try {
 } finally {
   await connection.end();
 }
+
+}
+
+void main().catch(error => {
+  console.error("Certificate migration failed:", error);
+  process.exitCode = 1;
+});
