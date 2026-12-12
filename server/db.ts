@@ -632,9 +632,9 @@ export async function listStudentExams(courseId: number, userId: number) {
   return result;
 }
 
-export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number }) {
+export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number; isRequired?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1 });
+  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1, isRequired: data.isRequired ?? true });
   return { id: Number(result[0]?.insertId ?? 0) };
 }
 
@@ -644,9 +644,9 @@ export async function addExamQuestion(data: { examId: number; prompt: string; op
   return db.insert(examQuestions).values({ examId: data.examId, prompt: data.prompt, optionA: data.optionA, optionB: data.optionB ?? "", optionC: data.optionC?.trim() || null, optionD: data.optionD?.trim() || null, correctOption: data.correctOption, questionType: data.questionType ?? "choice", correctOptions: JSON.stringify(options), points: data.points ?? 1 });
 }
 
-export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual" }) {
+export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; isRequired?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto" }).where(eq(courseExams.id, data.id));
+  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", isRequired: data.isRequired ?? true }).where(eq(courseExams.id, data.id));
 }
 
 export async function deleteExam(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); await db.update(courseStages).set({ examId: null, updatedAt: new Date() }).where(eq(courseStages.examId, id)); await db.delete(examAttempts).where(eq(examAttempts.examId, id)); await db.delete(examQuestions).where(eq(examQuestions.examId, id)); return db.delete(courseExams).where(eq(courseExams.id, id)); }
