@@ -38,6 +38,7 @@ async function twilioVerification(phone: string, action: "start" | "check", code
 
 export const appRouter = router({
   system: systemRouter,
+  certificateVerification: router({ verify: publicProcedure.input(z.object({ token: z.string().regex(/^[a-f0-9]{48}$/) })).query(({ input }) => db.getPublicCertificateVerification(input.token)) }),
   auth: router({
     me: publicProcedure.query(({ ctx }) => { if (!ctx.user) return undefined; const { passwordHash: _passwordHash, ...safeUser } = ctx.user; return safeUser; }),
     logout: publicProcedure.mutation(({ ctx }) => {
@@ -99,6 +100,7 @@ export const appRouter = router({
     delete: editorProcedure.input(z.object({ kind: kindSchema, id: z.number().int().positive() })).mutation(({ input }) => db.deleteAdminContent(input.kind, input.id)),
     saveSetting: adminProcedure.input(z.object({ key: z.string().min(1).max(100), value: z.string().max(300000) })).mutation(({ input }) => db.updateSiteSetting(input.key, input.value)),
     saveCertificatePolicy: adminProcedure.input(z.object({ courseId: z.number().int().positive(), enabled: z.boolean(), requireLessons: z.boolean(), requireExams: z.boolean(), requireManualApproval: z.boolean(), title: z.string().trim().min(2).max(240), templateUrl: z.string().max(2000).optional(), nameX: z.number().min(0).max(100).optional(), nameY: z.number().min(0).max(100).optional(), fontSize: z.number().int().min(8).max(72).optional(), fontColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), alignment: z.enum(["left", "center", "right"]).optional() })).mutation(({ ctx, input }) => db.saveCourseCertificatePolicy({ courseId: input.courseId, userId: ctx.user.id, policy: { enabled: input.enabled, requireLessons: input.requireLessons, requireExams: input.requireExams, requireManualApproval: input.requireManualApproval, title: input.title, templateUrl: input.templateUrl ?? "", nameX: input.nameX ?? 50, nameY: input.nameY ?? 52, fontSize: input.fontSize ?? 24, fontColor: input.fontColor ?? "#123D2C", alignment: input.alignment ?? "center" } })),
+    issueAutomaticCertificate: adminProcedure.input(z.object({ userId: z.number().int().positive(), courseId: z.number().int().positive(), pdfUrl: z.string().url().max(2000) })).mutation(({ ctx, input }) => db.issueAutomaticCertificate({ ...input, approvedBy: ctx.user.id })),
     certificateTemplates: editorProcedure.input(z.object({ courseId: z.number().int().positive() })).query(({ input }) => db.listCourseCertificateTemplates(input.courseId)),
     saveFaq: adminProcedure.input(z.object({ items: z.array(z.object({ question: z.string().min(1).max(500), answer: z.string().min(1).max(5000) })).max(100) })).mutation(({ input }) => db.updateFaqItems(input.items)),
     updateSection: adminProcedure.input(z.object({ id: z.number().int().positive(), title: z.string().min(2).max(220), subtitle: z.string().max(1000).optional(), ctaLabel: z.string().max(100).optional(), ctaUrl: z.string().max(250).optional(), visible: z.boolean(), sortOrder: z.number().int().min(0) })).mutation(({ input }) => db.updateSection(input.id, input)),
