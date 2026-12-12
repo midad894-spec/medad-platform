@@ -385,7 +385,7 @@ export async function saveCourseCertificatePolicy(data: { courseId: number; user
   }
   return { saved: true, templateVersion: null };
 }
-export async function issueAutomaticCertificate(data: { userId: number; courseId: number; approvedBy: number; baseUrl: string }) {
+export async function issueAutomaticCertificate(data: { userId: number; courseId: number; approvedBy: number | null; baseUrl: string }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const status = await getStudentCertificateStatus(data.userId, data.courseId);
   if (status.status === "not_enrolled" || status.status === "in_progress") throw new Error(status.reasons.join(" ") || "الطالب لم يستوف شروط الشهادة.");
@@ -724,6 +724,8 @@ export function calculateExamScore(questions: Array<{ id: number; questionType: 
   return { score, total, hasEssay };
 }
 
+export async function getCourseIdForExam(examId: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const row = (await db.select({ courseId: courseExams.courseId }).from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0]; return row?.courseId ?? null; }
+
 export async function submitExam(userId: number, examId: number, answers: Record<string, string | string[]>) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const exam = (await db.select().from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0];
@@ -743,7 +745,7 @@ export async function submitExam(userId: number, examId: number, answers: Record
   const passed = published && percentage >= exam.passingScore;
   await db.insert(examAttempts).values({ examId, userId, score, total, percentage, passed, answers: JSON.stringify(answers), published, gradedAt: published ? new Date() : null });
   if (published) await applyStageResult(userId, examId, score, percentage, passed);
-  return { score, total, percentage, passed, published, pending: !published };
+  return { score, total, percentage, passed, published, pending: !published, courseId: exam.courseId };
 }
 
 export async function gradeExamAttempt(data: { attemptId: number; score: number; feedback?: string }) {
@@ -861,6 +863,8 @@ export async function getStudentCourse(userId: number, courseId: number) {
   const messages = await listStudentDirectMessages(userId, courseId);
   return { enrollment, course, lessons, schedules, assignments, certificates: studentCertificates, fields, exams, messages, stageProgress };
 }
+export async function getCourseIdForLesson(lessonId: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const row = (await db.select({ courseId: courseLessons.courseId }).from(courseLessons).where(eq(courseLessons.id, lessonId)).limit(1))[0]; return row?.courseId ?? null; }
+
 export async function setLessonProgress(userId: number, lessonId: number, completed: boolean, secondsWatched: number) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const lesson = (await db.select({ lessonDate: courseLessons.lessonDate, isClosed: courseLessons.isClosed, courseId: courseLessons.courseId, enrollmentStatus: enrollments.status }).from(courseLessons).leftJoin(enrollments, and(eq(enrollments.courseId, courseLessons.courseId), eq(enrollments.userId, userId))).where(eq(courseLessons.id, lessonId)).limit(1))[0];
