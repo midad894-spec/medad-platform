@@ -351,7 +351,7 @@ export async function cloneExam(examId: number, title: string, courseId: number 
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const source = (await db.select().from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0];
   if (!source) throw new Error("الاختبار الأصلي غير موجود.");
-  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts }).$returningId();
+  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts, isRequired: source.isRequired }).$returningId();
   const newId = Number(result[0]?.id); if (!newId) throw new Error("تعذر نسخ الاختبار.");
   const questions = await db.select().from(examQuestions).where(eq(examQuestions.examId, examId));
   if (questions.length) await db.insert(examQuestions).values(questions.map(q => ({ examId: newId, prompt: q.prompt, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctOption: q.correctOption, questionType: q.questionType, correctOptions: q.correctOptions, points: q.points })));
