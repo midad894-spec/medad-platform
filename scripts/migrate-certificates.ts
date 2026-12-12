@@ -12,19 +12,19 @@ if (process.env.CONFIRM_CERTIFICATE_MIGRATION !== "apply") {
 const connection = await mysql.createConnection(databaseUrl);
 
 async function tableExists(table: string) {
-  const [rows] = await connection.execute<mysql.RowDataPacket[]>(
+  const [rows] = await connection.execute(
     "SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
     [table],
   );
-  return Number(rows[0]?.total ?? 0) > 0;
+  return Number((rows as Array<{ total: number }>)[0]?.total ?? 0) > 0;
 }
 
 async function columnExists(table: string, column: string) {
-  const [rows] = await connection.execute<mysql.RowDataPacket[]>(
+  const [rows] = await connection.execute(
     "SELECT COUNT(*) AS total FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
     [table, column],
   );
-  return Number(rows[0]?.total ?? 0) > 0;
+  return Number((rows as Array<{ total: number }>)[0]?.total ?? 0) > 0;
 }
 
 async function addColumnIfMissing(table: string, column: string, definition: string) {
