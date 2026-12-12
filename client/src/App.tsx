@@ -16,6 +16,7 @@ const ContactPage = lazy(() => import("./pages/ContentPages").then(module => ({ 
 const StudentDashboard = lazy(() => import("./pages/Student").then(module => ({ default: module.StudentDashboard })));
 const StudentCoursePage = lazy(() => import("./pages/Student").then(module => ({ default: module.StudentCoursePage })));
 const StudentCertificatesPage = lazy(() => import("./pages/StudentCertificates"));
+const CertificateVerificationPage = lazy(() => import("./pages/CertificateVerification"));
 const StudentExam = lazy(() => import("./pages/StudentExam"));
 const AuthPage = lazy(() => import("./pages/AuthPage"));
 const BooksPage = lazy(() => import("./pages/CommunityPages").then(module => ({ default: module.BooksPage })));
@@ -54,6 +55,7 @@ function Router() {
     <Route path="/programs" component={ProgramOverviewPage}/>
     <Route path="/learn" component={StudentDashboard}/>
     <Route path="/learn/certificates" component={StudentCertificatesPage}/>
+    <Route path="/verify-certificate/:token" component={CertificateVerificationPage}/>
     <Route path="/learn/courses/:courseId/exams/:examId">{params => <StudentExam courseId={Number(params.courseId)} examId={Number(params.examId)}/>}</Route>
     <Route path="/learn/courses/:id">{params => <StudentCoursePage courseId={Number(params.id)}/>}</Route>
     <Route path="/about" component={() => <StaticPage slug="about"/>}/>
