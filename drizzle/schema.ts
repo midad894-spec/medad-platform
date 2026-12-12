@@ -182,6 +182,8 @@ export const courseLessons = mysqlTable("course_lessons", {
   lessonDate: timestamp("lessonDate"),
   isClosed: boolean("isClosed").default(false).notNull(),
   isPreview: boolean("isPreview").default(false).notNull(),
+  isRequired: boolean("isRequired").default(true).notNull(),
+  progressWeight: int("progressWeight").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
