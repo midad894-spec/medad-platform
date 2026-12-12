@@ -6,6 +6,8 @@ import {
   assignmentSubmissions,
   categories,
   certificates,
+  courseCertificateTemplates,
+  certificateIssuances,
   contactMessages,
   courseAssignments,
   courseFields,
@@ -363,6 +365,25 @@ export async function setAdminLessonProgress(userId: number, lessonId: number, c
   const db = await getDb(); if (!db) throw new Error("Database unavailable"); const existing = (await db.select({ id: lessonProgress.id }).from(lessonProgress).where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId))).limit(1))[0]; if (existing) return db.update(lessonProgress).set({ completed, updatedAt: new Date() }).where(eq(lessonProgress.id, existing.id)); return db.insert(lessonProgress).values({ userId, lessonId, completed, secondsWatched: 0 });
 }
 
+export async function saveCourseCertificatePolicy(data: { courseId: number; userId: number; policy: Record<string, unknown> }) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const course = (await db.select({ id: courses.id }).from(courses).where(eq(courses.id, data.courseId)).limit(1))[0];
+  if (!course) throw new Error("الدورة غير موجودة.");
+  await db.insert(siteSettings).values({ settingKey: `certificate_policy_${data.courseId}`, settingValue: JSON.stringify(data.policy) }).onDuplicateKeyUpdate({ set: { settingValue: JSON.stringify(data.policy), updatedAt: new Date() } });
+  const templateUrl = typeof data.policy.templateUrl === "string" ? data.policy.templateUrl.trim() : "";
+  if (templateUrl) {
+    const previous = await db.select({ version: courseCertificateTemplates.version }).from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, data.courseId)).orderBy(desc(courseCertificateTemplates.version)).limit(1);
+    const version = (previous[0]?.version ?? 0) + 1;
+    await db.update(courseCertificateTemplates).set({ isActive: false }).where(eq(courseCertificateTemplates.courseId, data.courseId));
+    await db.insert(courseCertificateTemplates).values({ courseId: data.courseId, version, title: String(data.policy.title ?? "شهادة إتمام"), templateUrl, configJson: JSON.stringify(data.policy), createdBy: data.userId, isActive: true });
+    return { saved: true, templateVersion: version };
+  }
+  return { saved: true, templateVersion: null };
+}
+export async function listCourseCertificateTemplates(courseId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, courseId)).orderBy(desc(courseCertificateTemplates.version));
+}
 export async function updateSiteSetting(key: string, value: string) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.insert(siteSettings).values({ settingKey: key, settingValue: value }).onDuplicateKeyUpdate({ set: { settingValue: value, updatedAt: new Date() } }); }
 export async function getFaqItems() { const db = await getDb(); if (!db) return []; const row = (await db.select({ value: siteSettings.settingValue }).from(siteSettings).where(eq(siteSettings.settingKey, "faq_items")).limit(1))[0]; if (!row?.value) return []; try { const parsed = JSON.parse(row.value); return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.question === "string" && typeof item.answer === "string") : []; } catch { return []; } }
 export async function updateFaqItems(items: Array<{ question: string; answer: string }>) { return updateSiteSetting("faq_items", JSON.stringify(items)); }
