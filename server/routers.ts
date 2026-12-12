@@ -20,6 +20,19 @@ const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (!hasAdminAccess(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "هذه العملية متاحة لمدير الموقع فقط." });
   return next();
 });
+async function tryAutomaticCertificateIssue(ctx: any, userId: number, courseId: number) {
+  const eligibility = await db.getStudentCertificateStatus(userId, courseId);
+  if (eligibility.status !== "eligible") return null;
+  const protocol = String(ctx.req.headers["x-forwarded-proto"] || ctx.req.protocol).split(",")[0].trim();
+  const baseUrl = `${protocol}://${ctx.req.get("host")}`;
+  try {
+    return await db.issueAutomaticCertificate({ userId, courseId, approvedBy: null, baseUrl });
+  } catch (error) {
+    console.error("[Certificates] Automatic issuance failed:", error);
+    return null;
+  }
+}
+
 const contentInput = z.object({
   title: z.string().min(3).max(240), slug: z.string().max(180).optional(), description: z.string().max(20000).optional(), content: z.string().max(40000).optional(),
   image: z.string().max(2000).optional(), audioUrl: z.string().max(2000).optional(), videoUrl: z.string().max(2000).optional(), youtubeUrl: z.string().max(2000).optional(), duration: z.string().max(24).optional(), author: z.string().max(180).optional(), speakerName: z.string().max(180).optional(),
@@ -186,9 +199,9 @@ export const appRouter = router({
     updateProfile: protectedProcedure.input(z.object({ name: z.string().min(2).max(180).optional(), certificateName: z.string().max(180).nullable().optional(), age: z.number().int().min(1).max(120).nullable().optional(), gender: z.enum(["male", "female"]).nullable().optional(), nationality: z.string().max(120).nullable().optional(), country: z.string().max(120).nullable().optional(), notes: z.string().max(10000).nullable().optional() })).mutation(({ ctx, input }) => db.updateStudentProfile(ctx.user.id, input)),
     course: protectedProcedure.input(z.object({ courseId: z.number().int().positive() })).query(({ ctx, input }) => db.getStudentCourse(ctx.user.id, input.courseId)),
     enroll: protectedProcedure.input(z.object({ courseId: z.number().int().positive() })).mutation(async ({ ctx, input }) => { const availability = await db.getCourseEnrollmentState(input.courseId); if (!availability.allowed) throw new TRPCError({ code: "BAD_REQUEST", message: availability.reason }); return db.enrollStudent(ctx.user.id, input.courseId, true); }),
-    progress: protectedProcedure.input(z.object({ lessonId: z.number().int().positive(), completed: z.boolean(), secondsWatched: z.number().int().min(0).max(86_400) })).mutation(({ ctx, input }) => db.setLessonProgress(ctx.user.id, input.lessonId, input.completed, input.secondsWatched)),
+    progress: protectedProcedure.input(z.object({ lessonId: z.number().int().positive(), completed: z.boolean(), secondsWatched: z.number().int().min(0).max(86_400) })).mutation(async ({ ctx, input }) => { const result = await db.setLessonProgress(ctx.user.id, input.lessonId, input.completed, input.secondsWatched); if (input.completed) { const courseId = await db.getCourseIdForLesson(input.lessonId); if (courseId) await tryAutomaticCertificateIssue(ctx, ctx.user.id, courseId); } return result; }),
     submitAssignment: protectedProcedure.input(z.object({ assignmentId: z.number().int().positive(), answer: z.string().min(1).max(30000) })).mutation(({ ctx, input }) => db.submitAssignment(ctx.user.id, input.assignmentId, input.answer)),
-    submitExam: protectedProcedure.input(z.object({ examId: z.number().int().positive(), answers: z.record(z.string(), z.union([z.enum(["a", "b", "c", "d"]), z.array(z.enum(["a", "b", "c", "d"])), z.string().max(30000)])) })).mutation(({ ctx, input }) => db.submitExam(ctx.user.id, input.examId, input.answers)),
+    submitExam: protectedProcedure.input(z.object({ examId: z.number().int().positive(), answers: z.record(z.string(), z.union([z.enum(["a", "b", "c", "d"]), z.array(z.enum(["a", "b", "c", "d"])), z.string().max(30000)])) })).mutation(async ({ ctx, input }) => { const result = await db.submitExam(ctx.user.id, input.examId, input.answers); if (result.passed && result.published && result.courseId) await tryAutomaticCertificateIssue(ctx, ctx.user.id, result.courseId); return result; }),
   }),
 });
 
