@@ -1,0 +1,1 @@
+ALTER TABLE `courses` ADD `membersOnly` boolean DEFAULT false NOT NULL;

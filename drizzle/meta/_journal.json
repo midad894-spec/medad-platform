@@ -1,0 +1,195 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1788438797472,
+      "tag": "0000_closed_cammi",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1788438903424,
+      "tag": "0001_dusty_mentor",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1788441188388,
+      "tag": "0002_giant_dreadnoughts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1788442985045,
+      "tag": "0003_bizarre_micromacro",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1788443369140,
+      "tag": "0004_wakeful_selene",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1788944512389,
+      "tag": "0005_glamorous_sunset_bain",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1788984196488,
+      "tag": "0006_giant_taskmaster",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1788984239283,
+      "tag": "0007_keen_nighthawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1788984290687,
+      "tag": "0008_dusty_jazinda",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1788988215986,
+      "tag": "0009_quick_sphinx",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1788990629854,
+      "tag": "0010_whole_sumo",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1789056707785,
+      "tag": "0011_new_magma",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1789058064523,
+      "tag": "0012_clear_mole_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1789061031141,
+      "tag": "0013_ambiguous_dreaming_celestial",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1789064690555,
+      "tag": "0014_pale_azazel",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1789081357649,
+      "tag": "0015_sad_kitty_pryde",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1789643534811,
+      "tag": "0016_broad_thing",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1790091798101,
+      "tag": "0017_rapid_hawkeye",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1791240576769,
+      "tag": "0018_red_jack_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1791494335622,
+      "tag": "0019_tired_slipstream",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1791672658935,
+      "tag": "0020_acoustic_rhino",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1791672809613,
+      "tag": "0021_same_johnny_storm",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1793763194780,
+      "tag": "0022_fixed_misty_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1793763439568,
+      "tag": "0023_wealthy_gunslinger",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1794117750508,
+      "tag": "0024_clear_wild_child",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1794522583991,
+      "tag": "0025_chemical_hiroim",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796722602551,
+      "tag": "0026_sweet_magdalene",
+      "breakpoints": true
+    }
+  ]
+}

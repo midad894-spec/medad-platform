@@ -1,0 +1,1 @@
+ALTER TABLE `course_schedules` MODIFY COLUMN `courseId` int NOT NULL;

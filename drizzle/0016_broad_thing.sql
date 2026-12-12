@@ -1,0 +1,1 @@
+ALTER TABLE `contact_messages` ADD `replyHiddenForStudent` boolean DEFAULT false NOT NULL;

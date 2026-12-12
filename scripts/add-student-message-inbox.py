@@ -1,0 +1,8 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/Student.tsx')
+s=p.read_text()
+s=s.replace('export function StudentDashboard() { const { user, loading, logout } = useAuth(); const { data, isLoading } = trpc.student.dashboard.useQuery(undefined, { enabled: Boolean(user) });', 'export function StudentDashboard() { const { user, loading, logout } = useAuth(); const { data, isLoading } = trpc.student.dashboard.useQuery(undefined, { enabled: Boolean(user) }); const { data: messages } = trpc.student.messages.useQuery(undefined, { enabled: Boolean(user) }); const repliedMessages = messages?.filter(message => Boolean(message.reply)) ?? [];')
+needle='<div className="mt-10 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">'
+insert='<section className="mb-8 rounded-3xl bg-[#edf3ed] p-5 shadow-sm dark:bg-[#16342e]"><div className="flex items-center justify-between gap-3"><div><h2 className="font-serif text-2xl">راسلنا</h2><p className="mt-1 text-sm text-[#71837a]">تابع رسائل الإدارة والردود الخاصة بك.</p></div><span className="rounded-full bg-[#caa663] px-3 py-1 text-xs font-bold text-white">{repliedMessages.length} رد جديد</span></div>{repliedMessages.length > 0 && <div className="mt-4 space-y-3">{repliedMessages.map(message => <article key={message.id} className="rounded-2xl bg-white/75 p-4 dark:bg-white/5"><b className="block text-sm">{message.subject || "رسالة إلى مداد"}</b><p className="mt-2 whitespace-pre-line text-sm leading-7">{message.reply}</p><span className="mt-2 block text-[11px] text-[#71837a]">ردت الإدارة على رسالتك</span></article>)}</div>}</section>'+needle
+if needle not in s: raise SystemExit('dashboard grid marker not found')
+p.write_text(s.replace(needle, insert, 1))

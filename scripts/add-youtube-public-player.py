@@ -1,0 +1,7 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/ContentPages.tsx')
+s=p.read_text()
+s=s.replace('import { trpc } from "@/lib/trpc";','import { trpc } from "@/lib/trpc";\nfunction youtubeEmbedUrl(value?: string | null) { if (!value) return null; try { const url = new URL(value); let id = url.searchParams.get("v"); if (url.hostname === "youtu.be") id = url.pathname.slice(1); if (url.pathname.startsWith("/shorts/")) id = url.pathname.split("/")[2]; return id && /^[\\w-]{6,}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null; } catch { return null; } }')
+s=s.replace('  const image = item.coverImage ?? item.image;\n', '  const image = item.coverImage ?? item.image;\n  const youtubeUrl = youtubeEmbedUrl(item.youtubeUrl);\n')
+s=s.replace('{kind === "lectures" && item.youtubeUrl && <div className="mt-8 aspect-video overflow-hidden rounded-3xl"><iframe className="h-full w-full" src={item.youtubeUrl} title={data.title} allowFullScreen /></div>}', '{kind === "lectures" && item.videoUrl && <video controls className="mt-8 w-full rounded-3xl" src={item.videoUrl} />}{kind === "lectures" && youtubeUrl && <div className="mt-8 aspect-video overflow-hidden rounded-3xl"><iframe className="h-full w-full" src={youtubeUrl} title={data.title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen /></div>}')
+p.write_text(s)

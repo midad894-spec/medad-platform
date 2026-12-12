@@ -1,0 +1,1 @@
+ALTER TABLE `course_stages` ADD `stageCourseId` int;

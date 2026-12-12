@@ -1,0 +1,10 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/Student.tsx')
+s=p.read_text()
+s=s.replace('Download, Headphones, LogIn, Send, UserRound', 'Download, Headphones, LogIn, Play, Send, UserRound')
+s=s.replace('const state = lessonState(lesson); const tasks = assignmentFor(lesson.id);', 'const state = lessonState(lesson); const locked = lesson.isAvailable === false; const tasks = assignmentFor(lesson.id);')
+s=s.replace('{state === "red" ? "لم تُسمع بعد" : state === "yellow" ? "أُسمعت — الواجب متبقٍ" : "مكتمل"}', '{locked ? (lesson.lockedReason || "الدرس غير متاح حاليًا") : state === "red" ? "لم تُسمع بعد" : state === "yellow" ? "أُسمعت — الواجب متبقٍ" : "مكتمل"}')
+s=s.replace('<div className="mt-3 flex flex-wrap items-center gap-2">{lesson.audioUrl &&', '<div className="mt-3 flex flex-wrap items-center gap-2">{locked ? <span className="rounded-lg bg-white/75 px-3 py-2 text-xs font-bold">سيظهر المحتوى عند فتح الدرس</span> : <>{lesson.audioUrl &&')
+s=s.replace('{tasks.length > 0 && <div className="mt-4', '</>}{tasks.length > 0 && !locked && <div className="mt-4', 1)
+s=s.replace('{lesson.audioUrl && <button onClick={() => setActiveLesson(activeLesson === lesson.id ? null : lesson.id)} className="inline-flex items-center gap-1 rounded-lg bg-white/75 px-3 py-2 text-xs font-bold"><Headphones size={14}/>{activeLesson === lesson.id ? "إخفاء المشغل" : "استمع للدرس"}</button>}', '{lesson.audioUrl && <button onClick={() => setActiveLesson(activeLesson === lesson.id ? null : lesson.id)} className="inline-flex items-center gap-1 rounded-lg bg-white/75 px-3 py-2 text-xs font-bold"><Headphones size={14}/>{activeLesson === lesson.id ? "إخفاء المشغل" : "استمع للدرس"}</button>}{lesson.videoUrl && <a href={lesson.videoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-white/75 px-3 py-2 text-xs font-bold"><Play size={14}/>شاهد الفيديو</a>}')
+p.write_text(s)

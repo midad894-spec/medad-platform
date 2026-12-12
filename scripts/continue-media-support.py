@@ -1,0 +1,13 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/Admin.tsx')
+s=p.read_text()
+s=s.replace('audioUrl: "", videoUrl: "", duration:', 'audioUrl: "", videoUrl: "", youtubeUrl: "", duration:')
+s=s.replace('const allowed = ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/ogg", "audio/wav", "video/mp4", "video/webm", "video/ogg"];', 'const allowed = ["image/jpeg", "image/png", "image/webp"];')
+s=s.replace('if (!allowed.includes(file.type) || (accept === "image" && !file.type.startsWith("image/")) || (accept === "audio" && !file.type.startsWith("audio/") || accept === "video" && !file.type.startsWith("video/")))', 'if ((accept === "image" && !file.type.startsWith("image/")) || (accept === "audio" && !file.type.startsWith("audio/")) || (accept === "video" && !file.type.startsWith("video/")) || (accept === "both" && !(file.type.startsWith("image/") || file.type.startsWith("audio/") || file.type.startsWith("video/"))))')
+s=s.replace('mimeType: file.type as "image/jpeg" | "image/png" | "image/webp" | "audio/mpeg" | "audio/ogg" | "audio/wav" | "video/mp4" | "video/webm" | "video/ogg"', 'mimeType: file.type')
+s=s.replace('accept === "video" ? "video/mp4,video/webm,video/ogg" : "image/jpeg,image/png,image/webp,audio/mpeg,audio/ogg,audio/wav,video/mp4,video/webm,video/ogg"', 'accept === "video" ? "video/*" : "image/*,audio/*,video/*"')
+s=s.replace('<MediaField label="ملف الفيديو" value={form.videoUrl} onChange={value => field("videoUrl", value)} accept="video"/><Input label="مدة التسجيل"', '<MediaField label="ملف الفيديو" value={form.videoUrl} onChange={value => field("videoUrl", value)} accept="video"/><Input label="رابط فيديو يوتيوب" value={form.youtubeUrl} onChange={value => field("youtubeUrl", value)} placeholder="https://youtube.com/watch?v=..."/><Input label="مدة التسجيل"')
+s=s.replace('videoUrl: record?.videoUrl ?? "", attachmentUrl:', 'videoUrl: record?.videoUrl ?? "", youtubeUrl: record?.youtubeUrl ?? "", attachmentUrl:')
+s=s.replace('videoUrl: form.videoUrl, attachmentUrl:', 'videoUrl: form.videoUrl, youtubeUrl: form.youtubeUrl, attachmentUrl:')
+s=s.replace('<MediaField label="ملف فيديو للدرس" value={form.videoUrl} onChange={value => field("videoUrl", value)} accept="video"/><MediaField label="ملف مرفق', '<MediaField label="ملف فيديو للدرس" value={form.videoUrl} onChange={value => field("videoUrl", value)} accept="video"/><Input label="رابط فيديو يوتيوب" value={form.youtubeUrl} onChange={value => field("youtubeUrl", value)} placeholder="https://youtu.be/..."/><MediaField label="ملف مرفق')
+p.write_text(s)

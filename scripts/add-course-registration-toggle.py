@@ -1,0 +1,7 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/Admin.tsx')
+s=p.read_text()
+s=s.replace('registrationClosesAt: record?.registrationClosesAt ? new Date(record.registrationClosesAt).toISOString().slice(0, 16) : ""', 'registrationClosesAt: record?.registrationClosesAt ? new Date(record.registrationClosesAt).toISOString().slice(0, 16) : "", registrationClosed: Boolean(record?.registrationClosed), passingScore: record?.passingScore ?? ""')
+s=s.replace('registrationClosesAt: form.registrationClosesAt ? new Date(form.registrationClosesAt) : null };', 'registrationClosesAt: form.registrationClosesAt ? new Date(form.registrationClosesAt) : null, registrationClosed: form.registrationClosed, passingScore: form.passingScore ? Number(form.passingScore) : null };')
+s=s.replace('<Input label="إغلاق التسجيل في" type="datetime-local" value={form.registrationClosesAt} onChange={value => field("registrationClosesAt", value)}/>', '<Input label="إغلاق التسجيل في" type="datetime-local" value={form.registrationClosesAt} onChange={value => field("registrationClosesAt", value)}/><Input label="درجة النجاح للاختبارات (%)" type="number" value={form.passingScore} onChange={value => field("passingScore", value)} placeholder="مثال: 60"/><label className="flex items-center gap-2 pt-7 text-sm"><input checked={form.registrationClosed} onChange={e => field("registrationClosed", e.target.checked)} type="checkbox" className="accent-[#a14c40]"/>إغلاق التسجيل ومنع طلاب جدد</label>')
+p.write_text(s)

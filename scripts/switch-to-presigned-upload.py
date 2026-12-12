@@ -1,0 +1,8 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/Admin.tsx')
+s=p.read_text()
+old='''const params = new URLSearchParams({ filename: file.name || `lecture-${Date.now()}`, mediaKind: accept }); const response = await fetch(`/api/admin/upload-direct?${params.toString()}`, { method: "POST", credentials: "include", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }); const text = await response.text(); let result: any; try { result = JSON.parse(text); } catch { throw new Error("الخادم أعاد استجابة غير صالحة. أعد المحاولة أو استخدم ملفًا أصغر."); } if (!response.ok) throw new Error(result.error || "تعذر رفع الملف."); onChange(result.url); toast.success("تم رفع الملف بنجاح");'''
+new='''const prep = await fetch("/api/admin/upload-presign", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: file.name || `lecture-${Date.now()}` }) }); const prepText = await prep.text(); let prepared: any; try { prepared = JSON.parse(prepText); } catch { throw new Error("تعذر تجهيز رفع الملف. أعد تحميل الصفحة وحاول مرة أخرى."); } if (!prep.ok) throw new Error(prepared.error || "تعذر تجهيز رفع الملف."); const put = await fetch(prepared.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file }); if (!put.ok) throw new Error(`فشل رفع الملف إلى التخزين (${put.status}).`); onChange(prepared.url); toast.success("تم رفع الملف بنجاح");'''
+if old not in s:
+    raise SystemExit('upload block not found')
+p.write_text(s.replace(old,new))

@@ -1,0 +1,5 @@
+const arabCountries = ["مصر", "السعودية", "الإمارات العربية المتحدة", "الكويت", "قطر", "البحرين", "سلطنة عُمان", "الأردن", "فلسطين", "لبنان", "سوريا", "العراق", "اليمن", "المغرب", "الجزائر", "تونس", "ليبيا", "السودان", "الصومال", "جيبوتي", "موريتانيا", "جزر القمر"];
+const fallback = [...arabCountries, "تركيا", "المملكة المتحدة", "الولايات المتحدة", "كندا", "أستراليا"];
+export const countries = (() => { try { const supportedValuesOf = (Intl as typeof Intl & { supportedValuesOf?: (type: string) => string[] }).supportedValuesOf; const codes = supportedValuesOf?.("region") ?? []; const names = new Intl.DisplayNames(["ar"], { type: "region" }); const list = codes.map(code => names.of(code)).filter((name): name is string => Boolean(name)); return Array.from(new Set([...arabCountries, ...list])).sort((a, b) => a.localeCompare(b, "ar")); } catch { return fallback; } })();
+export const genders = [{ value: "male", label: "ذكر" }, { value: "female", label: "أنثى" }];
+export function countryLabel(value?: string | null) { return value || "—"; }

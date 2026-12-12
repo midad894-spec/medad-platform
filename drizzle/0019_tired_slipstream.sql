@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `loginCode` varchar(64);

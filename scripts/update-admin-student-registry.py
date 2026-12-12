@@ -1,0 +1,17 @@
+from pathlib import Path
+p=Path('/home/ubuntu/medad-platform/client/src/pages/AdminStudents.tsx')
+s=p.read_text()
+s=s.replace('import { toast } from "sonner";', 'import { toast } from "sonner";\nimport { countries, genders } from "@/lib/countries";')
+s=s.replace('country: "" });', 'country: "", gender: "" });')
+s=s.replace('country: selected.country ?? "" })', 'country: selected.country ?? "", gender: selected.gender ?? "" })')
+s=s.replace('age: form.age ? Number(form.age) : null, nationality:', 'age: form.age ? Number(form.age) : null, gender: form.gender || null, nationality:')
+s=s.replace('age: form.age ? Number(form.age) : undefined, nationality:', 'age: form.age ? Number(form.age) : undefined, gender: form.gender || undefined, nationality:')
+s=s.replace('<span className="mt-1 block text-[11px] text-[#9baca4]">يظهر في الشهادة:', '<span className="mt-1 block text-[11px] text-[#9baca4]">{student.phone ? `الجوال: ${student.phone} · ` : ""}{student.gender === "male" ? "ذكر" : student.gender === "female" ? "أنثى" : "الجنس غير محدد"} · {student.nationality ?? "الجنسية غير محددة"} · {student.country ?? "الدولة غير محددة"}</span><span className="mt-1 block text-[11px] text-[#9baca4]">يظهر في الشهادة:')
+s=s.replace('<div className="grid gap-3 sm:grid-cols-3"><Field label="العمر" value={form.age}', '<div className="grid gap-3 sm:grid-cols-3"><Field label="العمر" value={form.age}')
+s=s.replace('<Field label="الجنسية" value={form.nationality} onChange={v => setFormValue("nationality", v)}/><Field label="الدولة" value={form.country} onChange={v => setFormValue("country", v)}/>', '<label className="text-xs text-[#71837a]">الجنس<select value={form.gender} onChange={e => setFormValue("gender", e.target.value)} className="mt-1 w-full rounded-xl border border-[#d9ddd5] bg-transparent px-3 py-2.5 text-sm"><option value="">اختر</option>{genders.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}</select></label><label className="text-xs text-[#71837a]">الجنسية<select value={form.nationality} onChange={e => setFormValue("nationality", e.target.value)} className="mt-1 w-full rounded-xl border border-[#d9ddd5] bg-transparent px-3 py-2.5 text-sm"><option value="">اختر الدولة</option>{countries.map(c => <option key={c} value={c}>{c}</option>)}</select></label><label className="text-xs text-[#71837a]">الدولة<select value={form.country} onChange={e => setFormValue("country", e.target.value)} className="mt-1 w-full rounded-xl border border-[#d9ddd5] bg-transparent px-3 py-2.5 text-sm"><option value="">اختر الدولة</option>{countries.map(c => <option key={c} value={c}>{c}</option>)}</select></label>')
+p.write_text(s)
+
+student=Path('/home/ubuntu/medad-platform/client/src/pages/Student.tsx')
+t=student.read_text()
+t=t.replace('<ProfileCard/><section className="rounded-3xl bg-white p-6 shadow-sm dark:bg-[#16342e]">', '<section className="rounded-3xl bg-white p-6 shadow-sm dark:bg-[#16342e]">', 1)
+student.write_text(t)
