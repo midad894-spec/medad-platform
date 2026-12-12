@@ -380,6 +380,34 @@ export async function saveCourseCertificatePolicy(data: { courseId: number; user
   }
   return { saved: true, templateVersion: null };
 }
+export async function issueAutomaticCertificate(data: { userId: number; courseId: number; pdfUrl: string; approvedBy: number }) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const status = await getStudentCertificateStatus(data.userId, data.courseId);
+  if (status.status === "not_enrolled" || status.status === "in_progress") throw new Error(status.reasons.join(" ") || "الطالب لم يستوف شروط الشهادة.");
+  if (status.status === "issued") throw new Error("توجد شهادة مسجلة لهذا الطالب في هذه الدورة بالفعل.");
+  const template = (await db.select().from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, data.courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
+  if (!template) throw new Error("لا يوجد قالب شهادة معتمد لهذه الدورة.");
+  const profile = (await db.select({ certificateName: studentProfiles.certificateName, name: users.name }).from(users).leftJoin(studentProfiles, eq(studentProfiles.userId, users.id)).where(eq(users.id, data.userId)).limit(1))[0];
+  if (!profile) throw new Error("الطالب غير موجود.");
+  const displayName = profile.certificateName || profile.name || "طالب مِداد";
+  const serialNumber = `MD-${new Date().getFullYear()}-${randomBytes(5).toString("hex").toUpperCase()}`;
+  const verificationToken = randomBytes(24).toString("hex");
+  return db.transaction(async tx => {
+    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, serialNumber, verificationToken, pdfUrl: data.pdfUrl, status: "pending" }).$returningId();
+    const issuanceId = Number(issuance[0]?.id);
+    if (!issuanceId) throw new Error("تعذر إنشاء سجل الشهادة.");
+    const legacy = await tx.insert(certificates).values({ userId: data.userId, courseId: data.courseId, title: status.status === "awaiting_manual" ? template.title : template.title, displayName, fileUrl: data.pdfUrl }).$returningId();
+    const certificateId = Number(legacy[0]?.id);
+    await tx.update(certificateIssuances).set({ legacyCertificateId: certificateId, status: "issued", issuedAt: new Date(), updatedAt: new Date() }).where(eq(certificateIssuances.id, issuanceId));
+    return { id: issuanceId, certificateId, serialNumber, verificationToken, pdfUrl: data.pdfUrl, issuedAt: new Date() };
+  });
+}
+export async function getPublicCertificateVerification(token: string) {
+  const db = await getDb(); if (!db) return null;
+  const row = (await db.select({ serialNumber: certificateIssuances.serialNumber, status: certificateIssuances.status, issuedAt: certificateIssuances.issuedAt, pdfUrl: certificateIssuances.pdfUrl, courseTitle: courses.title, displayName: certificates.displayName, certificateTitle: certificates.title }).from(certificateIssuances).innerJoin(courses, eq(courses.id, certificateIssuances.courseId)).leftJoin(certificates, eq(certificates.id, certificateIssuances.legacyCertificateId)).where(eq(certificateIssuances.verificationToken, token)).limit(1))[0];
+  if (!row) return null;
+  return { ...row, pdfUrl: row.status === "issued" ? row.pdfUrl : null };
+}
 export async function listCourseCertificateTemplates(courseId: number) {
   const db = await getDb(); if (!db) return [];
   return db.select().from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, courseId)).orderBy(desc(courseCertificateTemplates.version));
