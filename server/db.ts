@@ -372,10 +372,12 @@ export async function saveCourseCertificatePolicy(data: { courseId: number; user
   await db.insert(siteSettings).values({ settingKey: `certificate_policy_${data.courseId}`, settingValue: JSON.stringify(data.policy) }).onDuplicateKeyUpdate({ set: { settingValue: JSON.stringify(data.policy), updatedAt: new Date() } });
   const templateUrl = typeof data.policy.templateUrl === "string" ? data.policy.templateUrl.trim() : "";
   if (templateUrl) {
-    const previous = await db.select({ version: courseCertificateTemplates.version }).from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, data.courseId)).orderBy(desc(courseCertificateTemplates.version)).limit(1);
-    const version = (previous[0]?.version ?? 0) + 1;
+    const configJson = JSON.stringify(data.policy);
+    const active = (await db.select({ id: courseCertificateTemplates.id, version: courseCertificateTemplates.version, templateUrl: courseCertificateTemplates.templateUrl, configJson: courseCertificateTemplates.configJson }).from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, data.courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
+    if (active?.templateUrl === templateUrl && active.configJson === configJson) return { saved: true, templateVersion: active.version };
+    const version = (active?.version ?? 0) + 1;
     await db.update(courseCertificateTemplates).set({ isActive: false }).where(eq(courseCertificateTemplates.courseId, data.courseId));
-    await db.insert(courseCertificateTemplates).values({ courseId: data.courseId, version, title: String(data.policy.title ?? "شهادة إتمام"), templateUrl, configJson: JSON.stringify(data.policy), createdBy: data.userId, isActive: true });
+    await db.insert(courseCertificateTemplates).values({ courseId: data.courseId, version, title: String(data.policy.title ?? "شهادة إتمام"), templateUrl, configJson, createdBy: data.userId, isActive: true });
     return { saved: true, templateVersion: version };
   }
   return { saved: true, templateVersion: null };
