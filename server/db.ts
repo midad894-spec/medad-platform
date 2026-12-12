@@ -38,6 +38,8 @@ import {
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { storageGetSignedUrl, storagePut } from "./storage";
+import { renderCertificatePdf } from "./certificates/renderPdf";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let menuSeedPromise: Promise<void> | null = null;
@@ -383,26 +385,52 @@ export async function saveCourseCertificatePolicy(data: { courseId: number; user
   }
   return { saved: true, templateVersion: null };
 }
-export async function issueAutomaticCertificate(data: { userId: number; courseId: number; pdfUrl: string; approvedBy: number }) {
+export async function issueAutomaticCertificate(data: { userId: number; courseId: number; approvedBy: number; baseUrl: string }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const status = await getStudentCertificateStatus(data.userId, data.courseId);
   if (status.status === "not_enrolled" || status.status === "in_progress") throw new Error(status.reasons.join(" ") || "الطالب لم يستوف شروط الشهادة.");
   if (status.status === "issued") throw new Error("توجد شهادة مسجلة لهذا الطالب في هذه الدورة بالفعل.");
   const template = (await db.select().from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, data.courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
   if (!template) throw new Error("لا يوجد قالب شهادة معتمد لهذه الدورة.");
+  if (!template.templateUrl.startsWith("/manus-storage/") || template.templateUrl.includes("..")) throw new Error("رابط قالب الشهادة غير صالح أو ليس من مساحة تخزين المنصة.");
   const profile = (await db.select({ certificateName: studentProfiles.certificateName, name: users.name }).from(users).leftJoin(studentProfiles, eq(studentProfiles.userId, users.id)).where(eq(users.id, data.userId)).limit(1))[0];
   if (!profile) throw new Error("الطالب غير موجود.");
-  const displayName = profile.certificateName || profile.name || "طالب مِداد";
+  const course = (await db.select({ title: courses.title }).from(courses).where(eq(courses.id, data.courseId)).limit(1))[0];
+  if (!course) throw new Error("الدورة غير موجودة.");
+  const displayName = profile.certificateName?.trim() || profile.name?.trim() || "طالب مِداد";
   const serialNumber = `MD-${new Date().getFullYear()}-${randomBytes(5).toString("hex").toUpperCase()}`;
   const verificationToken = randomBytes(24).toString("hex");
+  const verificationUrl = new URL(`/verify-certificate/${verificationToken}`, data.baseUrl).toString();
+  const templateKey = template.templateUrl.slice("/manus-storage/".length);
+  const signedTemplateUrl = await storageGetSignedUrl(templateKey);
+  const templateResponse = await fetch(signedTemplateUrl);
+  if (!templateResponse.ok) throw new Error("تعذر تنزيل قالب الشهادة من مساحة التخزين.");
+  const templateBytes = new Uint8Array(await templateResponse.arrayBuffer());
+  let config: Record<string, unknown> = {};
+  try { config = JSON.parse(template.configJson); } catch { config = {}; }
+  const pdfBytes = await renderCertificatePdf({
+    template: templateBytes,
+    studentName: displayName,
+    courseTitle: course.title,
+    serialNumber,
+    verificationUrl,
+    config: {
+      nameX: Number(config.nameX ?? 50),
+      nameY: Number(config.nameY ?? 52),
+      fontSize: Number(config.fontSize ?? 24),
+      fontColor: typeof config.fontColor === "string" ? config.fontColor : "#123D2C",
+      alignment: config.alignment === "left" || config.alignment === "right" ? config.alignment : "center",
+    },
+  });
+  const savedPdf = await storagePut(`certificates/${data.courseId}/${data.userId}-${serialNumber}.pdf`, Buffer.from(pdfBytes), "application/pdf");
   return db.transaction(async tx => {
-    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, approvedBy: data.approvedBy, serialNumber, verificationToken, pdfUrl: data.pdfUrl, status: "pending" }).$returningId();
+    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, approvedBy: data.approvedBy, serialNumber, verificationToken, pdfUrl: savedPdf.url, status: "pending" }).$returningId();
     const issuanceId = Number(issuance[0]?.id);
     if (!issuanceId) throw new Error("تعذر إنشاء سجل الشهادة.");
-    const legacy = await tx.insert(certificates).values({ userId: data.userId, courseId: data.courseId, title: status.status === "awaiting_manual" ? template.title : template.title, displayName, fileUrl: data.pdfUrl }).$returningId();
+    const legacy = await tx.insert(certificates).values({ userId: data.userId, courseId: data.courseId, title: template.title, displayName, fileUrl: savedPdf.url }).$returningId();
     const certificateId = Number(legacy[0]?.id);
     await tx.update(certificateIssuances).set({ legacyCertificateId: certificateId, status: "issued", issuedAt: new Date(), updatedAt: new Date() }).where(eq(certificateIssuances.id, issuanceId));
-    return { id: issuanceId, certificateId, serialNumber, verificationToken, pdfUrl: data.pdfUrl, issuedAt: new Date() };
+    return { id: issuanceId, certificateId, serialNumber, verificationToken, pdfUrl: savedPdf.url, issuedAt: new Date() };
   });
 }
 export async function getPublicCertificateVerification(token: string) {
