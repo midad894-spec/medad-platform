@@ -6,6 +6,7 @@ import {
   text,
   timestamp,
   varchar,
+  uniqueIndex,
 } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
@@ -293,6 +294,39 @@ export const certificates = mysqlTable("certificates", {
   fileUrl: text("fileUrl"),
   issuedAt: timestamp("issuedAt").defaultNow().notNull(),
 });
+
+export const courseCertificateTemplates = mysqlTable("course_certificate_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  courseId: int("courseId").notNull(),
+  version: int("version").notNull(),
+  title: varchar("title", { length: 240 }).notNull(),
+  templateUrl: text("templateUrl").notNull(),
+  configJson: text("configJson").notNull(),
+  createdBy: int("createdBy").notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  courseVersionUnique: uniqueIndex("course_certificate_template_version_uq").on(table.courseId, table.version),
+}));
+
+export const certificateIssuances = mysqlTable("certificate_issuances", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  courseId: int("courseId").notNull(),
+  templateId: int("templateId").notNull(),
+  legacyCertificateId: int("legacyCertificateId"),
+  serialNumber: varchar("serialNumber", { length: 64 }).notNull(),
+  verificationToken: varchar("verificationToken", { length: 64 }).notNull(),
+  pdfUrl: text("pdfUrl"),
+  status: mysqlEnum("status", ["pending", "issued", "revoked", "failed"]).default("pending").notNull(),
+  issuedAt: timestamp("issuedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  userCourseUnique: uniqueIndex("certificate_issuance_user_course_uq").on(table.userId, table.courseId),
+  serialUnique: uniqueIndex("certificate_issuance_serial_uq").on(table.serialNumber),
+  tokenUnique: uniqueIndex("certificate_issuance_token_uq").on(table.verificationToken),
+}));
 
 export const courseFields = mysqlTable("course_fields", {
   id: int("id").autoincrement().primaryKey(),
