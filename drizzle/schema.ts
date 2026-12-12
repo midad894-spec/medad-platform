@@ -314,6 +314,7 @@ export const certificateIssuances = mysqlTable("certificate_issuances", {
   userId: int("userId").notNull(),
   courseId: int("courseId").notNull(),
   templateId: int("templateId").notNull(),
+  approvedBy: int("approvedBy"),
   legacyCertificateId: int("legacyCertificateId"),
   serialNumber: varchar("serialNumber", { length: 64 }).notNull(),
   verificationToken: varchar("verificationToken", { length: 64 }).notNull(),
