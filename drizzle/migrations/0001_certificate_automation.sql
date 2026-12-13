@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS `certificate_issuances` (
   `courseId` int NOT NULL,
   `templateId` int NOT NULL,
   `approvedBy` int DEFAULT NULL,
-  `legacyCertificateId` int DEFAULT NULL,
   `serialNumber` varchar(64) NOT NULL,
   `verificationToken` varchar(64) NOT NULL,
   `pdfUrl` text DEFAULT NULL,
@@ -33,12 +32,3 @@ CREATE TABLE IF NOT EXISTS `certificate_issuances` (
   UNIQUE KEY `certificate_issuance_serial_uq` (`serialNumber`),
   UNIQUE KEY `certificate_issuance_token_uq` (`verificationToken`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Existing lessons remain required with weight 1 unless an administrator changes them.
-ALTER TABLE `course_lessons`
-  ADD COLUMN `isRequired` tinyint(1) NOT NULL DEFAULT 1,
-  ADD COLUMN `progressWeight` int NOT NULL DEFAULT 1;
-
--- Existing course exams remain required by default.
-ALTER TABLE `course_exams`
-  ADD COLUMN `isRequired` tinyint(1) NOT NULL DEFAULT 1;
