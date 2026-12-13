@@ -2,6 +2,10 @@ name: Find Medad Manus website task
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/manus-site-discovery.yml'
 
 permissions:
   contents: read
