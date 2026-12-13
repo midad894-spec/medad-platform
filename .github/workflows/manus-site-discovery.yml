@@ -1,0 +1,41 @@
+name: Find Medad Manus website task
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find matching Manus tasks (read-only)
+        env:
+          MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MANUS_API_KEY:-}" ]; then
+            echo "::error::MANUS_API_KEY repository secret is missing."
+            exit 1
+          fi
+
+          for term in "Medad" "مِداد"; do
+            echo "## Manus task search: $term"
+            response="$(curl -fsS -G 'https://api.manus.ai/v2/task.list' \
+              -H "x-manus-api-key: ${MANUS_API_KEY}" \
+              --data-urlencode 'sort=last_activity' \
+              --data-urlencode 'limit=100' \
+              --data-urlencode "keyword=$term")"
+
+            echo "$response" | jq -r '
+              if .ok != true then
+                "API error: " + (.error.message // "unknown error")
+              elif (.data | length) == 0 then
+                "No matching tasks found."
+              else
+                .data[] | "title: \(.title)\ntask_id: \(.id)\nstatus: \(.status)\ntask_url: \(.task_url)\n---"
+              end
+            '
+          done
