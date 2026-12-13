@@ -182,8 +182,6 @@ export const courseLessons = mysqlTable("course_lessons", {
   lessonDate: timestamp("lessonDate"),
   isClosed: boolean("isClosed").default(false).notNull(),
   isPreview: boolean("isPreview").default(false).notNull(),
-  isRequired: boolean("isRequired").default(true).notNull(),
-  progressWeight: int("progressWeight").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -349,7 +347,6 @@ export const courseExams = mysqlTable("course_exams", {
   passingScore: int("passingScore").default(60).notNull(),
   gradingMode: mysqlEnum("gradingMode", ["auto", "manual"]).default("auto").notNull(),
   maxAttempts: int("maxAttempts").default(1).notNull(),
-  isRequired: boolean("isRequired").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
