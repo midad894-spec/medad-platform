@@ -14,7 +14,7 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: List Manus projects and their tasks (read-only)
+      - name: Verify Manus account and locate Medad tasks (read-only)
         env:
           MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
         shell: bash
@@ -25,61 +25,55 @@ jobs:
             exit 1
           fi
 
-          echo "## Manus projects"
-          projects="$(curl -fsS 'https://api.manus.ai/v2/project.list' \
-            -H "x-manus-api-key: ${MANUS_API_KEY}")"
+          headers=(-H "x-manus-api-key: ${MANUS_API_KEY}")
 
-          if [ "$(echo "$projects" | jq -r '.ok // false')" != "true" ]; then
-            echo "$projects" | jq -r '"Manus API error: " + (.error.message // "unknown error")'
+          echo "## Authenticated Manus account"
+          user_response="$(curl -fsS "https://api.manus.ai/v2/user.me" "${headers[@]}")"
+          if [ "$(jq -r '.ok // false' <<<"$user_response")" != "true" ]; then
+            jq -r '"Manus user.me error: " + (.error.message // "unknown error")' <<<"$user_response"
+            exit 1
+          fi
+          jq -r '"Authenticated Manus user_id: " + (.user_id // "not returned")' <<<"$user_response"
+
+          echo
+          echo "## Manus projects"
+          projects="$(curl -fsS "https://api.manus.ai/v2/project.list" "${headers[@]}")"
+          if [ "$(jq -r '.ok // false' <<<"$projects")" != "true" ]; then
+            jq -r '"Manus project.list error: " + (.error.code // "unknown") + " — " + (.error.message // "unknown error")' <<<"$projects"
             exit 1
           fi
 
-          project_count="$(echo "$projects" | jq '.data | length')"
-          echo "Projects found: $project_count"
-          echo "$projects" | jq -r '.data[] | "PROJECT: \(.name) | project_id: \(.id)"'
-
-          if [ "$project_count" -eq 0 ]; then
-            echo "No projects are visible to this Manus API key."
+          project_count="$(jq '(.data // []) | length' <<<"$projects")"
+          echo "Projects returned: $project_count"
+          if [ "$project_count" -gt 0 ]; then
+            jq -r '(.data // [])[] | "PROJECT: \(.name // "(unnamed)") | project_id: \(.id // "(missing id)")"' <<<"$projects"
+          else
+            echo "The API returned no project records. Response fields:"
+            jq -r 'keys | join(", ")' <<<"$projects"
+            echo "request_id: $(jq -r '.request_id // "not returned"' <<<"$projects")"
           fi
 
-          while IFS=$'\t' read -r project_name project_id; do
-            [ -n "$project_id" ] || continue
-            echo
-            echo "## Tasks in project: $project_name"
-            response="$(curl -fsS -G 'https://api.manus.ai/v2/task.list' \
-              -H "x-manus-api-key: ${MANUS_API_KEY}" \
-              --data-urlencode 'sort=last_activity' \
-              --data-urlencode 'scope=project' \
-              --data-urlencode "project_id=$project_id" \
-              --data-urlencode 'limit=100')"
+          echo
+          echo "## Global task search"
+          for term in "medadplat-7rkhhhg2" "منصة ميداد" "مِداد" "الشهادات الآلية" "Medad"; do
+            echo "### Search: $term"
+            response="$(curl -fsS -G "https://api.manus.ai/v2/task.list" \
+              "${headers[@]}" \
+              --data-urlencode "sort=last_activity" \
+              --data-urlencode "limit=100" \
+              --data-urlencode "keyword=$term")"
 
-            if [ "$(echo "$response" | jq -r '.ok // false')" != "true" ]; then
-              echo "$response" | jq -r '"Project task-list error: " + (.error.message // "unknown error")'
+            if [ "$(jq -r '.ok // false' <<<"$response")" != "true" ]; then
+              jq -r '"Search error: " + (.error.code // "unknown") + " — " + (.error.message // "unknown error")' <<<"$response"
               continue
             fi
 
-            if [ "$(echo "$response" | jq '.data | length')" -eq 0 ]; then
-              echo "No tasks in this project."
-            else
-              echo "$response" | jq -r '.data[] | "title: \(.title)\ntask_id: \(.id)\nstatus: \(.status)\ntask_url: \(.task_url)\n---"'
-            fi
-          done < <(echo "$projects" | jq -r '.data[] | [.name, .id] | @tsv')
-
-          echo
-          echo "## Global keyword checks"
-          for term in "مداد" "Medad" "الشهادات" "الدورات"; do
-            echo "### $term"
-            response="$(curl -fsS -G 'https://api.manus.ai/v2/task.list' \
-              -H "x-manus-api-key: ${MANUS_API_KEY}" \
-              --data-urlencode 'sort=last_activity' \
-              --data-urlencode 'limit=100' \
-              --data-urlencode "keyword=$term")"
-
-            if [ "$(echo "$response" | jq -r '.ok // false')" != "true" ]; then
-              echo "$response" | jq -r '"Search error: " + (.error.message // "unknown error")'
-            elif [ "$(echo "$response" | jq '.data | length')" -eq 0 ]; then
-              echo "No matching tasks found."
-            else
-              echo "$response" | jq -r '.data[] | "title: \(.title)\ntask_id: \(.id)\nstatus: \(.status)\ntask_url: \(.task_url)\n---"'
+            count="$(jq '(.data // []) | length' <<<"$response")"
+            echo "Matches: $count"
+            if [ "$count" -gt 0 ]; then
+              jq -r '(.data // [])[] | "title: \(.title // "")\ntask_id: \(.id // "")\nstatus: \(.status // "")\nproject_id: \(.project_id // "none")\ntask_url: \(.task_url // "")\n---"' <<<"$response"
             fi
           done
+
+          echo
+          echo "Read-only discovery complete. No task was created and no project was modified."
