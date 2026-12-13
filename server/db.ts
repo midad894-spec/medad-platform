@@ -353,7 +353,7 @@ export async function cloneExam(examId: number, title: string, courseId: number 
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const source = (await db.select().from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0];
   if (!source) throw new Error("الاختبار الأصلي غير موجود.");
-  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts, isRequired: source.isRequired }).$returningId();
+  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts }).$returningId();
   const newId = Number(result[0]?.id); if (!newId) throw new Error("تعذر نسخ الاختبار.");
   const questions = await db.select().from(examQuestions).where(eq(examQuestions.examId, examId));
   if (questions.length) await db.insert(examQuestions).values(questions.map(q => ({ examId: newId, prompt: q.prompt, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctOption: q.correctOption, questionType: q.questionType, correctOptions: q.correctOptions, points: q.points })));
@@ -544,18 +544,16 @@ export async function getStudentCertificateStatus(userId: number, courseId: numb
   const setting = (await db.select({ value: siteSettings.settingValue }).from(siteSettings).where(eq(siteSettings.settingKey, key)).limit(1))[0];
   let policy: { enabled?: boolean; requireLessons?: boolean; requireExams?: boolean; requireManualApproval?: boolean; title?: string } = {};
   try { if (setting?.value) policy = JSON.parse(setting.value); } catch { policy = {}; }
-  const lessons = await db.select({ id: courseLessons.id, isRequired: courseLessons.isRequired, progressWeight: courseLessons.progressWeight }).from(courseLessons).where(eq(courseLessons.courseId, courseId));
+  const lessons = await db.select({ id: courseLessons.id }).from(courseLessons).where(eq(courseLessons.courseId, courseId));
   const lessonIds = lessons.map(item => item.id);
   const progressRows = lessonIds.length ? await db.select({ lessonId: lessonProgress.lessonId, completed: lessonProgress.completed }).from(lessonProgress).where(and(eq(lessonProgress.userId, userId), inArray(lessonProgress.lessonId, lessonIds))) : [];
   const completedIds = new Set(progressRows.filter(item => item.completed).map(item => item.lessonId));
   const completedLessons = completedIds.size;
-  const requiredLessons = lessons.filter(item => item.isRequired);
+  const requiredLessons = lessons;
   const requiredCompletedLessons = requiredLessons.filter(item => completedIds.has(item.id)).length;
-  const totalWeight = lessons.reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
-  const completedWeight = lessons.filter(item => completedIds.has(item.id)).reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
-  const progressPercent = totalWeight ? Math.round(completedWeight / totalWeight * 100) : 100;
-  const exams = await db.select({ id: courseExams.id, passingScore: courseExams.passingScore, isRequired: courseExams.isRequired }).from(courseExams).where(eq(courseExams.courseId, courseId));
-  const requiredExams = exams.filter(exam => exam.isRequired);
+  const progressPercent = lessons.length ? Math.round(completedLessons / lessons.length * 100) : 100;
+  const exams = await db.select({ id: courseExams.id, passingScore: courseExams.passingScore }).from(courseExams).where(eq(courseExams.courseId, courseId));
+  const requiredExams = exams;
   const attempts = requiredExams.length ? await db.select({ examId: examAttempts.examId, passed: examAttempts.passed, published: examAttempts.published }).from(examAttempts).where(and(eq(examAttempts.userId, userId), inArray(examAttempts.examId, requiredExams.map(item => item.id)))) : [];
   const passedExams = requiredExams.filter(exam => attempts.some(attempt => attempt.examId === exam.id && attempt.passed && attempt.published)).length;
   const reasons: string[] = [];
@@ -625,13 +623,13 @@ export async function getCourseBuilder(courseId: number) {
   return { course, lessons, schedules, assignments, fields };
 }
 
-export async function createCourseLesson(data: { courseId: number; lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean; isRequired?: boolean; progressWeight?: number }) {
+export async function createCourseLesson(data: { courseId: number; lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.insert(courseLessons).values({ courseId: data.courseId, lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, isRequired: data.isRequired ?? true, progressWeight: data.progressWeight ?? 1 });
+  return db.insert(courseLessons).values({ courseId: data.courseId, lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false });
 }
-export async function updateCourseLesson(id: number, data: { lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean; isRequired?: boolean; progressWeight?: number }) {
+export async function updateCourseLesson(id: number, data: { lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.update(courseLessons).set({ lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, isRequired: data.isRequired ?? true, progressWeight: data.progressWeight ?? 1, updatedAt: new Date() }).where(eq(courseLessons.id, id));
+  return db.update(courseLessons).set({ lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, updatedAt: new Date() }).where(eq(courseLessons.id, id));
 }
 export async function deleteCourseLesson(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.delete(courseLessons).where(eq(courseLessons.id, id)); }
 export async function createCourseSchedule(data: { courseId: number; title: string; description?: string; startsAt?: Date | null; endsAt?: Date | null; location?: string; sortOrder?: number }) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.insert(courseSchedules).values({ courseId: data.courseId, title: data.title, description: data.description ?? null, startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null, location: data.location ?? null, sortOrder: data.sortOrder ?? 0 }); }
@@ -681,9 +679,9 @@ export async function listStudentExams(courseId: number, userId: number) {
   return result;
 }
 
-export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number; isRequired?: boolean }) {
+export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1, isRequired: data.isRequired ?? true });
+  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1 });
   return { id: Number(result[0]?.insertId ?? 0) };
 }
 
@@ -693,9 +691,9 @@ export async function addExamQuestion(data: { examId: number; prompt: string; op
   return db.insert(examQuestions).values({ examId: data.examId, prompt: data.prompt, optionA: data.optionA, optionB: data.optionB ?? "", optionC: data.optionC?.trim() || null, optionD: data.optionD?.trim() || null, correctOption: data.correctOption, questionType: data.questionType ?? "choice", correctOptions: JSON.stringify(options), points: data.points ?? 1 });
 }
 
-export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; isRequired?: boolean }) {
+export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual" }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", isRequired: data.isRequired ?? true }).where(eq(courseExams.id, data.id));
+  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto" }).where(eq(courseExams.id, data.id));
 }
 
 export async function deleteExam(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); await db.update(courseStages).set({ examId: null, updatedAt: new Date() }).where(eq(courseStages.examId, id)); await db.delete(examAttempts).where(eq(examAttempts.examId, id)); await db.delete(examQuestions).where(eq(examQuestions.examId, id)); return db.delete(courseExams).where(eq(courseExams.id, id)); }
