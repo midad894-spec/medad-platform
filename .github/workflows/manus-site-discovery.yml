@@ -10,7 +10,7 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Find matching Manus tasks (read-only)
+      - name: Search Manus tasks for the Medad website (read-only)
         env:
           MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
         shell: bash
@@ -21,7 +21,7 @@ jobs:
             exit 1
           fi
 
-          for term in "Medad" "مِداد"; do
+          for term in "medadplat-7rkhhhg2" "medad-platform" "مِداد" "Medad" "الشهادات" "الدورات"; do
             echo "## Manus task search: $term"
             response="$(curl -fsS -G 'https://api.manus.ai/v2/task.list' \
               -H "x-manus-api-key: ${MANUS_API_KEY}" \
