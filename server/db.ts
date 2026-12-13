@@ -6,6 +6,8 @@ import {
   assignmentSubmissions,
   categories,
   certificates,
+  courseCertificateTemplates,
+  certificateIssuances,
   contactMessages,
   courseAssignments,
   courseFields,
@@ -36,6 +38,8 @@ import {
   users,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { storageGetSignedUrl, storagePut } from "./storage";
+import { renderCertificatePdf } from "./certificates/renderPdf";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let menuSeedPromise: Promise<void> | null = null;
@@ -349,7 +353,7 @@ export async function cloneExam(examId: number, title: string, courseId: number 
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const source = (await db.select().from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0];
   if (!source) throw new Error("الاختبار الأصلي غير موجود.");
-  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts }).$returningId();
+  const result = await db.insert(courseExams).values({ courseId, title: title.trim(), instructions: source.instructions, opensAt: source.opensAt, closesAt: source.closesAt, passingScore: source.passingScore, gradingMode: source.gradingMode, maxAttempts: source.maxAttempts, isRequired: source.isRequired }).$returningId();
   const newId = Number(result[0]?.id); if (!newId) throw new Error("تعذر نسخ الاختبار.");
   const questions = await db.select().from(examQuestions).where(eq(examQuestions.examId, examId));
   if (questions.length) await db.insert(examQuestions).values(questions.map(q => ({ examId: newId, prompt: q.prompt, optionA: q.optionA, optionB: q.optionB, optionC: q.optionC, optionD: q.optionD, correctOption: q.correctOption, questionType: q.questionType, correctOptions: q.correctOptions, points: q.points })));
@@ -363,6 +367,99 @@ export async function setAdminLessonProgress(userId: number, lessonId: number, c
   const db = await getDb(); if (!db) throw new Error("Database unavailable"); const existing = (await db.select({ id: lessonProgress.id }).from(lessonProgress).where(and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId))).limit(1))[0]; if (existing) return db.update(lessonProgress).set({ completed, updatedAt: new Date() }).where(eq(lessonProgress.id, existing.id)); return db.insert(lessonProgress).values({ userId, lessonId, completed, secondsWatched: 0 });
 }
 
+export async function saveCourseCertificatePolicy(data: { courseId: number; userId: number; policy: Record<string, unknown> }) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const course = (await db.select({ id: courses.id }).from(courses).where(eq(courses.id, data.courseId)).limit(1))[0];
+  if (!course) throw new Error("الدورة غير موجودة.");
+  await db.insert(siteSettings).values({ settingKey: `certificate_policy_${data.courseId}`, settingValue: JSON.stringify(data.policy) }).onDuplicateKeyUpdate({ set: { settingValue: JSON.stringify(data.policy), updatedAt: new Date() } });
+  const templateUrl = typeof data.policy.templateUrl === "string" ? data.policy.templateUrl.trim() : "";
+  if (templateUrl) {
+    const configJson = JSON.stringify(data.policy);
+    const active = (await db.select({ id: courseCertificateTemplates.id, version: courseCertificateTemplates.version, templateUrl: courseCertificateTemplates.templateUrl, configJson: courseCertificateTemplates.configJson }).from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, data.courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
+    if (active?.templateUrl === templateUrl && active.configJson === configJson) return { saved: true, templateVersion: active.version };
+    const latest = (await db.select({ version: courseCertificateTemplates.version }).from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, data.courseId)).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
+    const version = (latest?.version ?? 0) + 1;
+    await db.update(courseCertificateTemplates).set({ isActive: false }).where(eq(courseCertificateTemplates.courseId, data.courseId));
+    await db.insert(courseCertificateTemplates).values({ courseId: data.courseId, version, title: String(data.policy.title ?? "شهادة إتمام"), templateUrl, configJson, createdBy: data.userId, isActive: true });
+    return { saved: true, templateVersion: version };
+  }
+  return { saved: true, templateVersion: null };
+}
+export async function issueAutomaticCertificate(data: { userId: number; courseId: number; approvedBy: number | null; baseUrl: string }) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const status = await getStudentCertificateStatus(data.userId, data.courseId);
+  if (status.status === "not_enrolled" || status.status === "in_progress") throw new Error(status.reasons.join(" ") || "الطالب لم يستوف شروط الشهادة.");
+  if (status.status === "issued") throw new Error("توجد شهادة مسجلة لهذا الطالب في هذه الدورة بالفعل.");
+  const template = (await db.select().from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, data.courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
+  if (!template) throw new Error("لا يوجد قالب شهادة معتمد لهذه الدورة.");
+  if (!template.templateUrl.startsWith("/manus-storage/") || template.templateUrl.includes("..")) throw new Error("رابط قالب الشهادة غير صالح أو ليس من مساحة تخزين المنصة.");
+  const profile = (await db.select({ certificateName: studentProfiles.certificateName, name: users.name }).from(users).leftJoin(studentProfiles, eq(studentProfiles.userId, users.id)).where(eq(users.id, data.userId)).limit(1))[0];
+  if (!profile) throw new Error("الطالب غير موجود.");
+  const course = (await db.select({ title: courses.title }).from(courses).where(eq(courses.id, data.courseId)).limit(1))[0];
+  if (!course) throw new Error("الدورة غير موجودة.");
+  const displayName = profile.certificateName?.trim() || profile.name?.trim() || "طالب مِداد";
+  const serialNumber = `MD-${new Date().getFullYear()}-${randomBytes(5).toString("hex").toUpperCase()}`;
+  const verificationToken = randomBytes(24).toString("hex");
+  const verificationUrl = new URL(`/verify-certificate/${verificationToken}`, data.baseUrl).toString();
+  const templateKey = template.templateUrl.slice("/manus-storage/".length);
+  const signedTemplateUrl = await storageGetSignedUrl(templateKey);
+  const templateResponse = await fetch(signedTemplateUrl);
+  if (!templateResponse.ok) throw new Error("تعذر تنزيل قالب الشهادة من مساحة التخزين.");
+  const templateBytes = new Uint8Array(await templateResponse.arrayBuffer());
+  let config: Record<string, unknown> = {};
+  try { config = JSON.parse(template.configJson); } catch { config = {}; }
+  const pdfBytes = await renderCertificatePdf({
+    template: templateBytes,
+    studentName: displayName,
+    courseTitle: course.title,
+    serialNumber,
+    verificationUrl,
+    config: {
+      nameX: Number(config.nameX ?? 50),
+      nameY: Number(config.nameY ?? 52),
+      fontSize: Number(config.fontSize ?? 24),
+      fontColor: typeof config.fontColor === "string" ? config.fontColor : "#123D2C",
+      alignment: config.alignment === "left" || config.alignment === "right" ? config.alignment : "center",
+    },
+  });
+  const savedPdf = await storagePut(`certificates/${data.courseId}/${data.userId}-${serialNumber}.pdf`, Buffer.from(pdfBytes), "application/pdf");
+  return db.transaction(async tx => {
+    const issuance = await tx.insert(certificateIssuances).values({ userId: data.userId, courseId: data.courseId, templateId: template.id, approvedBy: data.approvedBy, serialNumber, verificationToken, pdfUrl: savedPdf.url, status: "pending" }).$returningId();
+    const issuanceId = Number(issuance[0]?.id);
+    if (!issuanceId) throw new Error("تعذر إنشاء سجل الشهادة.");
+    const legacy = await tx.insert(certificates).values({ userId: data.userId, courseId: data.courseId, title: template.title, displayName, fileUrl: savedPdf.url }).$returningId();
+    const certificateId = Number(legacy[0]?.id);
+    await tx.update(certificateIssuances).set({ legacyCertificateId: certificateId, status: "issued", issuedAt: new Date(), updatedAt: new Date() }).where(eq(certificateIssuances.id, issuanceId));
+    return { id: issuanceId, certificateId, serialNumber, verificationToken, pdfUrl: savedPdf.url, issuedAt: new Date() };
+  });
+}
+export async function getPublicCertificateVerification(token: string) {
+  const db = await getDb(); if (!db) return null;
+  const row = (await db.select({ serialNumber: certificateIssuances.serialNumber, status: certificateIssuances.status, issuedAt: certificateIssuances.issuedAt, pdfUrl: certificateIssuances.pdfUrl, courseTitle: courses.title, displayName: certificates.displayName, certificateTitle: certificates.title }).from(certificateIssuances).innerJoin(courses, eq(courses.id, certificateIssuances.courseId)).leftJoin(certificates, eq(certificates.id, certificateIssuances.legacyCertificateId)).where(eq(certificateIssuances.verificationToken, token)).limit(1))[0];
+  if (!row) return null;
+  return { ...row, pdfUrl: row.status === "issued" ? row.pdfUrl : null };
+}
+export async function issueEligibleCertificatesForCourse(courseId: number, baseUrl: string) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const enrolled = await db.select({ userId: enrollments.userId }).from(enrollments).where(eq(enrollments.courseId, courseId));
+  const results: Array<{ userId: number; serialNumber: string }> = [];
+  for (const row of enrolled) {
+    const status = await getStudentCertificateStatus(row.userId, courseId);
+    if (status.status !== "eligible") continue;
+    try {
+      const issued = await issueAutomaticCertificate({ userId: row.userId, courseId, approvedBy: null, baseUrl });
+      results.push({ userId: row.userId, serialNumber: issued.serialNumber });
+    } catch (error) {
+      console.error("[Certificates] Bulk automatic issuance skipped:", { userId: row.userId, courseId, error });
+    }
+  }
+  return { issued: results.length, results };
+}
+
+export async function listCourseCertificateTemplates(courseId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(courseCertificateTemplates).where(eq(courseCertificateTemplates.courseId, courseId)).orderBy(desc(courseCertificateTemplates.version));
+}
 export async function updateSiteSetting(key: string, value: string) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.insert(siteSettings).values({ settingKey: key, settingValue: value }).onDuplicateKeyUpdate({ set: { settingValue: value, updatedAt: new Date() } }); }
 export async function getFaqItems() { const db = await getDb(); if (!db) return []; const row = (await db.select({ value: siteSettings.settingValue }).from(siteSettings).where(eq(siteSettings.settingKey, "faq_items")).limit(1))[0]; if (!row?.value) return []; try { const parsed = JSON.parse(row.value); return Array.isArray(parsed) ? parsed.filter(item => item && typeof item.question === "string" && typeof item.answer === "string") : []; } catch { return []; } }
 export async function updateFaqItems(items: Array<{ question: string; answer: string }>) { return updateSiteSetting("faq_items", JSON.stringify(items)); }
@@ -432,6 +529,42 @@ export async function createCourseAssignment(data: { courseId: number; lessonId?
 export async function deleteCourseAssignment(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.delete(courseAssignments).where(eq(courseAssignments.id, id)); }
 export async function submitAssignment(userId: number, assignmentId: number, answer: string) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const existing = (await db.select({ id: assignmentSubmissions.id }).from(assignmentSubmissions).where(and(eq(assignmentSubmissions.assignmentId, assignmentId), eq(assignmentSubmissions.userId, userId))).limit(1))[0]; if (existing) return db.update(assignmentSubmissions).set({ answer, status: "submitted", submittedAt: new Date(), reviewedAt: null }).where(eq(assignmentSubmissions.id, existing.id)); return db.insert(assignmentSubmissions).values({ assignmentId, userId, answer, status: "submitted" }); }
 export async function listCertificates(userId: number, courseId?: number) { const db = await getDb(); if (!db) return []; const conditions = [eq(certificates.userId, userId)]; if (courseId) conditions.push(eq(certificates.courseId, courseId)); return db.select().from(certificates).where(and(...conditions)).orderBy(desc(certificates.issuedAt)); }
+export async function getStudentCertificates(userId: number) { const db = await getDb(); if (!db) return []; return db.select({ id: certificates.id, courseId: certificates.courseId, courseTitle: courses.title, title: certificates.title, displayName: certificates.displayName, fileUrl: certificates.fileUrl, issuedAt: certificates.issuedAt, serialNumber: certificateIssuances.serialNumber, verificationToken: certificateIssuances.verificationToken }).from(certificates).innerJoin(courses, eq(courses.id, certificates.courseId)).leftJoin(certificateIssuances, eq(certificateIssuances.legacyCertificateId, certificates.id)).where(eq(certificates.userId, userId)).orderBy(desc(certificates.issuedAt)); }
+export async function getStudentCertificateStatuses(userId: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const rows = await db.select({ courseId: enrollments.courseId }).from(enrollments).where(eq(enrollments.userId, userId)).orderBy(desc(enrollments.enrolledAt)); return Promise.all(rows.map(row => getStudentCertificateStatus(userId, row.courseId))); }
+export async function getStudentCertificateStatus(userId: number, courseId: number) {
+  const db = await getDb(); if (!db) throw new Error("Database unavailable");
+  const course = (await db.select({ id: courses.id, title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1))[0];
+  if (!course) throw new Error("الدورة غير موجودة.");
+  const enrollment = (await db.select({ status: enrollments.status }).from(enrollments).where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId))).limit(1))[0];
+  if (!enrollment) return { courseId, courseTitle: course.title, status: "not_enrolled" as const, reasons: ["لم تسجل في هذه الدورة."], progress: 0, completedLessons: 0, totalLessons: 0, passedExams: 0, totalExams: 0, certificate: null };
+  const key = `certificate_policy_${courseId}`;
+  const setting = (await db.select({ value: siteSettings.settingValue }).from(siteSettings).where(eq(siteSettings.settingKey, key)).limit(1))[0];
+  let policy: { enabled?: boolean; requireLessons?: boolean; requireExams?: boolean; requireManualApproval?: boolean; title?: string } = {};
+  try { if (setting?.value) policy = JSON.parse(setting.value); } catch { policy = {}; }
+  const lessons = await db.select({ id: courseLessons.id, isRequired: courseLessons.isRequired, progressWeight: courseLessons.progressWeight }).from(courseLessons).where(eq(courseLessons.courseId, courseId));
+  const lessonIds = lessons.map(item => item.id);
+  const progressRows = lessonIds.length ? await db.select({ lessonId: lessonProgress.lessonId, completed: lessonProgress.completed }).from(lessonProgress).where(and(eq(lessonProgress.userId, userId), inArray(lessonProgress.lessonId, lessonIds))) : [];
+  const completedIds = new Set(progressRows.filter(item => item.completed).map(item => item.lessonId));
+  const completedLessons = completedIds.size;
+  const requiredLessons = lessons.filter(item => item.isRequired);
+  const requiredCompletedLessons = requiredLessons.filter(item => completedIds.has(item.id)).length;
+  const totalWeight = lessons.reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
+  const completedWeight = lessons.filter(item => completedIds.has(item.id)).reduce((sum, item) => sum + Math.max(1, item.progressWeight || 1), 0);
+  const progressPercent = totalWeight ? Math.round(completedWeight / totalWeight * 100) : 100;
+  const exams = await db.select({ id: courseExams.id, passingScore: courseExams.passingScore, isRequired: courseExams.isRequired }).from(courseExams).where(eq(courseExams.courseId, courseId));
+  const requiredExams = exams.filter(exam => exam.isRequired);
+  const attempts = requiredExams.length ? await db.select({ examId: examAttempts.examId, passed: examAttempts.passed, published: examAttempts.published }).from(examAttempts).where(and(eq(examAttempts.userId, userId), inArray(examAttempts.examId, requiredExams.map(item => item.id)))) : [];
+  const passedExams = requiredExams.filter(exam => attempts.some(attempt => attempt.examId === exam.id && attempt.passed && attempt.published)).length;
+  const reasons: string[] = [];
+  if (enrollment.status === "blocked" || enrollment.status === "paused") reasons.push("حالة تسجيلك لا تسمح باستحقاق الشهادة حاليًّا.");
+  if (policy.enabled === false) reasons.push("إصدار الشهادة غير مفعّل لهذه الدورة.");
+  if (policy.requireLessons !== false && requiredCompletedLessons < requiredLessons.length) reasons.push(`أكمل الدروس الإلزامية: ${requiredCompletedLessons} من ${requiredLessons.length}.`);
+  if (policy.requireExams === true && passedExams < requiredExams.length) reasons.push(`اجتز الاختبارات الإلزامية: ${passedExams} من ${requiredExams.length}.`);
+  const existing = (await db.select({ id: certificates.id, title: certificates.title, fileUrl: certificates.fileUrl, issuedAt: certificates.issuedAt }).from(certificates).where(and(eq(certificates.userId, userId), eq(certificates.courseId, courseId))).orderBy(desc(certificates.issuedAt)).limit(1))[0] ?? null;
+  if (existing) return { courseId, courseTitle: course.title, status: "issued" as const, reasons: [], progress: progressPercent, completedLessons, totalLessons: lessons.length, requiredCompletedLessons, requiredTotalLessons: requiredLessons.length, passedExams, totalExams: requiredExams.length, certificate: existing };
+  const eligible = reasons.length === 0;
+  return { courseId, courseTitle: course.title, status: !eligible ? "in_progress" as const : policy.requireManualApproval ? "awaiting_manual" as const : "eligible" as const, reasons: policy.requireManualApproval && eligible ? ["اكتملت الشروط، وتنتظر الشهادة اعتماد الإدارة."] : reasons, progress: progressPercent, completedLessons, totalLessons: lessons.length, requiredCompletedLessons, requiredTotalLessons: requiredLessons.length, passedExams, totalExams: exams.length, certificate: null };
+}
 export async function issueCertificate(data: { courseId: number; userId: number; title: string; displayName?: string; fileUrl?: string }) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const profile = (await db.select({ certificateName: studentProfiles.certificateName, name: users.name }).from(users).leftJoin(studentProfiles, eq(studentProfiles.userId, users.id)).where(eq(users.id, data.userId)).limit(1))[0]; return db.insert(certificates).values({ courseId: data.courseId, userId: data.userId, title: data.title, displayName: data.displayName ?? profile?.certificateName ?? profile?.name ?? null, fileUrl: data.fileUrl ?? null }); }
 export async function listSocialLinks(includeHidden = false) { const db = await getDb(); if (!db) return []; return db.select().from(socialLinks).where(includeHidden ? undefined : eq(socialLinks.visible, true)).orderBy(asc(socialLinks.sortOrder)); }
 export async function createSocialLink(data: { label: string; url: string; icon?: string; sortOrder?: number; visible?: boolean }) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.insert(socialLinks).values({ label: data.label, url: data.url, icon: data.icon ?? null, sortOrder: data.sortOrder ?? 0, visible: data.visible ?? true }); }
@@ -489,13 +622,13 @@ export async function getCourseBuilder(courseId: number) {
   return { course, lessons, schedules, assignments, fields };
 }
 
-export async function createCourseLesson(data: { courseId: number; lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean }) {
+export async function createCourseLesson(data: { courseId: number; lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean; isRequired?: boolean; progressWeight?: number }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.insert(courseLessons).values({ courseId: data.courseId, lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false });
+  return db.insert(courseLessons).values({ courseId: data.courseId, lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, isRequired: data.isRequired ?? true, progressWeight: data.progressWeight ?? 1 });
 }
-export async function updateCourseLesson(id: number, data: { lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean }) {
+export async function updateCourseLesson(id: number, data: { lectureId?: number | null; title: string; description?: string; audioUrl?: string; videoUrl?: string; youtubeUrl?: string; attachmentUrl?: string; duration?: string; lessonDate?: Date | null; isClosed?: boolean; sortOrder?: number; isPreview?: boolean; isRequired?: boolean; progressWeight?: number }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.update(courseLessons).set({ lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, updatedAt: new Date() }).where(eq(courseLessons.id, id));
+  return db.update(courseLessons).set({ lectureId: data.lectureId ?? null, title: data.title, description: data.description ?? null, audioUrl: data.audioUrl ?? null, videoUrl: data.videoUrl ?? null, youtubeUrl: data.youtubeUrl ?? null, attachmentUrl: data.attachmentUrl ?? null, duration: data.duration ?? null, lessonDate: data.lessonDate ?? null, isClosed: data.isClosed ?? false, sortOrder: data.sortOrder ?? 0, isPreview: data.isPreview ?? false, isRequired: data.isRequired ?? true, progressWeight: data.progressWeight ?? 1, updatedAt: new Date() }).where(eq(courseLessons.id, id));
 }
 export async function deleteCourseLesson(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.delete(courseLessons).where(eq(courseLessons.id, id)); }
 export async function createCourseSchedule(data: { courseId: number; title: string; description?: string; startsAt?: Date | null; endsAt?: Date | null; location?: string; sortOrder?: number }) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.insert(courseSchedules).values({ courseId: data.courseId, title: data.title, description: data.description ?? null, startsAt: data.startsAt ?? null, endsAt: data.endsAt ?? null, location: data.location ?? null, sortOrder: data.sortOrder ?? 0 }); }
@@ -545,9 +678,9 @@ export async function listStudentExams(courseId: number, userId: number) {
   return result;
 }
 
-export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number }) {
+export async function createExam(data: { courseId: number | null; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; maxAttempts?: number; isRequired?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1 });
+  const result = await db.insert(courseExams).values({ courseId: data.courseId, title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", maxAttempts: data.maxAttempts ?? 1, isRequired: data.isRequired ?? true });
   return { id: Number(result[0]?.insertId ?? 0) };
 }
 
@@ -557,9 +690,9 @@ export async function addExamQuestion(data: { examId: number; prompt: string; op
   return db.insert(examQuestions).values({ examId: data.examId, prompt: data.prompt, optionA: data.optionA, optionB: data.optionB ?? "", optionC: data.optionC?.trim() || null, optionD: data.optionD?.trim() || null, correctOption: data.correctOption, questionType: data.questionType ?? "choice", correctOptions: JSON.stringify(options), points: data.points ?? 1 });
 }
 
-export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual" }) {
+export async function updateExam(data: { id: number; title: string; instructions?: string; opensAt?: Date | null; closesAt?: Date | null; passingScore: number; gradingMode?: "auto" | "manual"; isRequired?: boolean }) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
-  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto" }).where(eq(courseExams.id, data.id));
+  return db.update(courseExams).set({ title: data.title, instructions: data.instructions ?? null, opensAt: data.opensAt ?? null, closesAt: data.closesAt ?? null, passingScore: data.passingScore, gradingMode: data.gradingMode ?? "auto", isRequired: data.isRequired ?? true }).where(eq(courseExams.id, data.id));
 }
 
 export async function deleteExam(id: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); await db.update(courseStages).set({ examId: null, updatedAt: new Date() }).where(eq(courseStages.examId, id)); await db.delete(examAttempts).where(eq(examAttempts.examId, id)); await db.delete(examQuestions).where(eq(examQuestions.examId, id)); return db.delete(courseExams).where(eq(courseExams.id, id)); }
@@ -608,6 +741,8 @@ export function calculateExamScore(questions: Array<{ id: number; questionType: 
   return { score, total, hasEssay };
 }
 
+export async function getCourseIdForExam(examId: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const row = (await db.select({ courseId: courseExams.courseId }).from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0]; return row?.courseId ?? null; }
+
 export async function submitExam(userId: number, examId: number, answers: Record<string, string | string[]>) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const exam = (await db.select().from(courseExams).where(eq(courseExams.id, examId)).limit(1))[0];
@@ -627,7 +762,7 @@ export async function submitExam(userId: number, examId: number, answers: Record
   const passed = published && percentage >= exam.passingScore;
   await db.insert(examAttempts).values({ examId, userId, score, total, percentage, passed, answers: JSON.stringify(answers), published, gradedAt: published ? new Date() : null });
   if (published) await applyStageResult(userId, examId, score, percentage, passed);
-  return { score, total, percentage, passed, published, pending: !published };
+  return { score, total, percentage, passed, published, pending: !published, courseId: exam.courseId };
 }
 
 export async function gradeExamAttempt(data: { attemptId: number; score: number; feedback?: string }) {
@@ -639,7 +774,7 @@ export async function gradeExamAttempt(data: { attemptId: number; score: number;
   const passed = percentage >= row.exam.passingScore;
   await db.update(examAttempts).set({ score, percentage, passed, published: true, feedback: data.feedback?.trim() || null, gradedAt: new Date() }).where(eq(examAttempts.id, data.attemptId));
   if (row.exam.courseId) await applyStageResult(row.attempt.userId, row.exam.id, score, percentage, passed);
-  return { score, total: row.attempt.total, percentage, passed, published: true };
+  return { score, total: row.attempt.total, percentage, passed, published: true, userId: row.attempt.userId, courseId: row.exam.courseId };
 }
 export async function setEnrollmentOverride(userId: number, courseId: number, allow: boolean) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); return db.update(enrollments).set(allow ? { status: "active", blockReason: null, blockedAt: null, overrideAt: new Date() } : { status: "blocked", blockReason: "تم إيقافه من الإدارة.", blockedAt: new Date() }).where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId))); }
 async function ensureStageProgress(userId: number, courseId: number) {
@@ -745,6 +880,8 @@ export async function getStudentCourse(userId: number, courseId: number) {
   const messages = await listStudentDirectMessages(userId, courseId);
   return { enrollment, course, lessons, schedules, assignments, certificates: studentCertificates, fields, exams, messages, stageProgress };
 }
+export async function getCourseIdForLesson(lessonId: number) { const db = await getDb(); if (!db) throw new Error("Database unavailable"); const row = (await db.select({ courseId: courseLessons.courseId }).from(courseLessons).where(eq(courseLessons.id, lessonId)).limit(1))[0]; return row?.courseId ?? null; }
+
 export async function setLessonProgress(userId: number, lessonId: number, completed: boolean, secondsWatched: number) {
   const db = await getDb(); if (!db) throw new Error("Database unavailable");
   const lesson = (await db.select({ lessonDate: courseLessons.lessonDate, isClosed: courseLessons.isClosed, courseId: courseLessons.courseId, enrollmentStatus: enrollments.status }).from(courseLessons).leftJoin(enrollments, and(eq(enrollments.courseId, courseLessons.courseId), eq(enrollments.userId, userId))).where(eq(courseLessons.id, lessonId)).limit(1))[0];
