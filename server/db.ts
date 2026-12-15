@@ -544,6 +544,7 @@ export async function getStudentCertificateStatus(userId: number, courseId: numb
   const setting = (await db.select({ value: siteSettings.settingValue }).from(siteSettings).where(eq(siteSettings.settingKey, key)).limit(1))[0];
   let policy: { enabled?: boolean; requireLessons?: boolean; requireExams?: boolean; requireManualApproval?: boolean; title?: string } = {};
   try { if (setting?.value) policy = JSON.parse(setting.value); } catch { policy = {}; }
+  const activeTemplate = (await db.select({ id: courseCertificateTemplates.id }).from(courseCertificateTemplates).where(and(eq(courseCertificateTemplates.courseId, courseId), eq(courseCertificateTemplates.isActive, true))).orderBy(desc(courseCertificateTemplates.version)).limit(1))[0];
   const lessons = await db.select({ id: courseLessons.id }).from(courseLessons).where(eq(courseLessons.courseId, courseId));
   const lessonIds = lessons.map(item => item.id);
   const progressRows = lessonIds.length ? await db.select({ lessonId: lessonProgress.lessonId, completed: lessonProgress.completed }).from(lessonProgress).where(and(eq(lessonProgress.userId, userId), inArray(lessonProgress.lessonId, lessonIds))) : [];
@@ -559,6 +560,7 @@ export async function getStudentCertificateStatus(userId: number, courseId: numb
   const reasons: string[] = [];
   if (enrollment.status === "blocked" || enrollment.status === "paused") reasons.push("حالة تسجيلك لا تسمح باستحقاق الشهادة حاليًّا.");
   if (policy.enabled === false) reasons.push("إصدار الشهادة غير مفعّل لهذه الدورة.");
+  else if (!activeTemplate) reasons.push("لم تعتمد الإدارة قالب شهادة لهذه الدورة بعد.");
   if (policy.requireLessons !== false && requiredCompletedLessons < requiredLessons.length) reasons.push(`أكمل الدروس الإلزامية: ${requiredCompletedLessons} من ${requiredLessons.length}.`);
   if (policy.requireExams === true && passedExams < requiredExams.length) reasons.push(`اجتز الاختبارات الإلزامية: ${passedExams} من ${requiredExams.length}.`);
   const existing = (await db.select({ id: certificateIssuances.id, title: courseCertificateTemplates.title, fileUrl: certificateIssuances.pdfUrl, issuedAt: certificateIssuances.issuedAt, serialNumber: certificateIssuances.serialNumber, verificationToken: certificateIssuances.verificationToken }).from(certificateIssuances).innerJoin(courseCertificateTemplates, eq(courseCertificateTemplates.id, certificateIssuances.templateId)).where(and(eq(certificateIssuances.userId, userId), eq(certificateIssuances.courseId, courseId), eq(certificateIssuances.status, "issued"))).orderBy(desc(certificateIssuances.issuedAt)).limit(1))[0] ?? null;
