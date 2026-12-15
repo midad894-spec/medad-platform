@@ -26,7 +26,7 @@ const parseAnswers = (value?: string | null): Record<string, string | string[]> 
 
 export default function AdminExams() {
   const { data: courses } = trpc.admin.list.useQuery({ kind: "courses" });
-  const [courseId, setCourseId] = useState("");
+  const [courseId, setCourseId] = useState(() => new URLSearchParams(window.location.search).get("courseId") ?? "");
   const { data: exams, refetch, isFetching } = trpc.admin.exams.useQuery({ courseId: courseId ? Number(courseId) : undefined });
   const [exam, setExam] = useState<ExamForm>(emptyExam());
   const [editingExamId, setEditingExamId] = useState<number | null>(null);
