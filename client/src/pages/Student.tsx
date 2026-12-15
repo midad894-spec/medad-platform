@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Headphones, LogIn, Play, Send, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileText, Headphones, LogIn, Play, Send, Trash2, UserRound } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import SiteLayout from "@/components/SiteLayout";
